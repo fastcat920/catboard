@@ -53,7 +53,7 @@ class UserService
     public function previewNewTrafficPeriod(User $user): array
     {
         $plan = $user->plan ?? ($user->plan_id ? Plan::find($user->plan_id) : null);
-        return NewTrafficPeriod::preview(
+        $preview = NewTrafficPeriod::preview(
             (bool) config('v2board.allow_new_period', 0),
             (bool) $user->banned,
             $plan ? (int) ($plan->reset_traffic_method ?? config('v2board.reset_traffic_method', 0)) : null,
@@ -63,6 +63,22 @@ class UserService
             (int) $user->traffic_reset_not_before,
             new \DateTimeImmutable()
         );
+        if (!$preview['eligible']) {
+            $message = match ($preview['reason']) {
+                'NEW_PERIOD_INSUFFICIENT_DURATION' => 'Your remaining subscription time does not cover the next traffic period.',
+                'NEW_PERIOD_USAGE_TOO_LOW' => 'You need to use at least 90% of your traffic before starting the next period',
+                default => match (true) {
+                    !(bool) config('v2board.allow_new_period', 0) => 'Starting a new traffic period is disabled.',
+                    (bool) $user->banned => 'This account is suspended.',
+                    !$plan => 'No active plan was found.',
+                    (int) $user->transfer_enable <= 0 => 'This plan has no traffic allowance.',
+                    $user->expired_at !== null && (int) $user->expired_at <= time() => 'Your subscription has expired.',
+                    default => 'This plan does not support starting a new traffic period.',
+                },
+            };
+            $preview['message'] = __($message);
+        }
+        return $preview;
     }
 
     public function getNextTrafficResetAt(User $user): ?int

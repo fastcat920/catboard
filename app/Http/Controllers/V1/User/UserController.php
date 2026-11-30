@@ -352,14 +352,9 @@ class UserController extends Controller
             }
             $preview = (new UserService())->previewNewTrafficPeriod($user);
             if (!$preview['eligible']) {
-                $messages = [
-                    'NEW_PERIOD_NOT_ALLOWED' => __('Renewal is not allowed'),
-                    'NEW_PERIOD_USAGE_TOO_LOW' => __('You need to use at least 90% of your traffic before starting the next period'),
-                    'NEW_PERIOD_INSUFFICIENT_DURATION' => __('You do not have enough time to renew your subscription'),
-                ];
                 return response()->json([
                     'error_code' => $preview['reason'],
-                    'message' => $messages[$preview['reason']],
+                    'message' => $preview['message'],
                 ], 422);
             }
             if (isset($input['preview_reset_at']) &&

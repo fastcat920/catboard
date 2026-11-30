@@ -371,7 +371,7 @@ const showRenewPlanButton = computed(() => {
 });
 
 const showResetTrafficButton = computed(() => {
-  if (allowNewPeriod.value) return !isExpired.value && newPeriodPreview.value?.eligible === true;
+  if (allowNewPeriod.value) return usedPercentage.value >= 90;
   if (!DASHBOARD_CONFIG.enableResetTraffic) return false;
   switch (DASHBOARD_CONFIG.resetTrafficDisplayMode) {
     case 'always': return true;
@@ -445,8 +445,26 @@ const confirmRenewPlan = () => {
   goToRenewPlan();
 };
 
-const openResetTrafficModal = () => {
-  confirmedPeriodPreview.value = newPeriodPreview.value;
+let checkingPeriod = false;
+const openResetTrafficModal = async () => {
+  if (checkingPeriod || showResetTrafficModal.value) return;
+  if (allowNewPeriod.value) {
+    checkingPeriod = true;
+    try {
+      const { data } = await getSubscribe({ force: true });
+      const preview = data?.new_period;
+      if (!preview?.eligible) {
+        showToast(preview?.message || t('dashboard.newPeriodFailed'), 'error');
+        return;
+      }
+      confirmedPeriodPreview.value = preview;
+    } catch (error) {
+      showToast(error.message || t('dashboard.newPeriodFailed'), 'error');
+      return;
+    } finally {
+      checkingPeriod = false;
+    }
+  }
   showResetTrafficModal.value = true;
   resetConfirmCooldown.value = 3;
   resetConfirmTimer = setInterval(() => {

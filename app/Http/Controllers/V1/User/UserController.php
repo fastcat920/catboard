@@ -482,7 +482,7 @@ class UserController extends Controller
             }
 
             if (!$user->save() || !$giftcard->save()) {
-                throw new \Exception(__('Save failed'));
+                abort(500, __('Save failed'));
             }
 
             $redemption = GiftcardRedemption::create([
@@ -519,7 +519,7 @@ class UserController extends Controller
             ]);
         } catch (\Exception $e) {
             DB::rollBack();
-            abort(500, $e->getMessage());
+            throw $e;
         }
     }
 

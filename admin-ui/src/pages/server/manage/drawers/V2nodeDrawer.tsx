@@ -2,7 +2,7 @@ import { copyText } from '@/utils/clipboard'
 import { Button, Checkbox, Input, Select } from 'antd'
 import { JsLink } from '@/components/JsLink'
 import { json4, NetworkSettingsEditor, PaddingSchemeEditor } from './editors'
-import { EncryptionSettings, TlsSettings } from './settings'
+import { EncryptionSettings, fcnCertificateOptions, TlsSettings } from './settings'
 import {
   ChildDrawer,
   DrawerActions,
@@ -58,6 +58,14 @@ const TLS_REQUIRED = ['fcn-v1', 'fcn-v2', 'fcn-v3', 'fastcat-v2', 'anytls', 'hys
 /** 安全性默认显示为 TLS 的协议 */
 const TLS_DEFAULT = ['fcn-v1', 'fcn-v2', 'fcn-v3', 'fastcat-v2', 'hysteria2', 'trojan', 'tuic']
 
+function fcnCaSettings(previous: Record<string, unknown> | undefined, allowPanelCertificate: boolean) {
+  const modes = fcnCertificateOptions(allowPanelCertificate)
+  if (previous?.fcn_trust_mode !== 'spki' && modes.some(({ value }) => value === previous?.cert_mode)) {
+    return { ...previous, fcn_trust_mode: 'ca' }
+  }
+  return { server_name: previous?.server_name, cert_mode: 'http', fcn_trust_mode: 'ca' }
+}
+
 function NetworkRow({ server, change, onEdit }: { server: NodeForm; change: Change; onEdit: () => void }) {
   const isShadowsocks = server.protocol == 'shadowsocks'
   return (
@@ -110,10 +118,17 @@ export function V2nodeDrawer({ record, children }: NodeDrawerProps) {
     setServer((s) => stringifySettings(s, 'network_settings'))
   }
   const formChange: Change = (key, value) => {
-    if (key === 'protocol' && value === 'fcn-v3') {
-      setServer((s) => ({ ...s, protocol: value, tls: 1, network: 'tcp', flow: null, network_settings: null,
-        tls_settings: { cert_mode: 'file' } }))
-    } else if (key === 'protocol' && ['fastcat-v2', 'fcn-v1', 'fcn-v2'].includes(value as string)) {
+    if (key === 'protocol' && (value === 'fcn-v1' || value === 'fcn-v2' || value === 'fcn-v3')) {
+      setServer((s) => {
+        const previous = s.tls_settings as Record<string, unknown> | undefined
+        const keepPanelCertificate = value !== 'fcn-v3' && (s.protocol === 'fcn-v1' || s.protocol === 'fcn-v2')
+        const usePinnedIdentity = keepPanelCertificate && previous?.fcn_trust_mode === 'spki'
+        return {
+          ...s, protocol: value, tls: 1, network: 'tcp', flow: null, network_settings: null,
+          tls_settings: usePinnedIdentity ? previous : fcnCaSettings(previous, keepPanelCertificate),
+        }
+      })
+    } else if (key === 'protocol' && value === 'fastcat-v2') {
       setServer((s) => ({ ...s, protocol: value, tls: 1, network: 'tcp', flow: null, network_settings: null }))
     } else if (key === 'protocol' && TLS_REQUIRED.includes(value as string)) {
       setServer((s) => ({ ...s, protocol: value, tls: 1 }))
@@ -121,15 +136,28 @@ export function V2nodeDrawer({ record, children }: NodeDrawerProps) {
       change(key, value)
     }
   }
-  // 与原版一致：提交深拷贝后的数据（去掉一键安装指令）
+  // 与原版一致：提交深拷贝后的数据（去掉部署命令和状态）
   const submit = () => {
     const params = withParsedSettings(JSON.parse(JSON.stringify(server)) as NodeForm, 'network_settings')
     if (!params) return
     delete params.install_command
+    delete params.install_command_error
     void save(params, onShow)
   }
 
   const protocol = server.protocol as string | null | undefined
+  const supportsPinnedIdentity = protocol === 'fcn-v1' || protocol === 'fcn-v2'
+  const isFCN = supportsPinnedIdentity || protocol === 'fcn-v3'
+  const tlsSettings = server.tls_settings as Record<string, unknown> | undefined
+  const usesPinnedIdentity = supportsPinnedIdentity && tlsSettings?.fcn_trust_mode === 'spki'
+  const hasSavedProtocol = protocol === record?.protocol
+  const installCommand = hasSavedProtocol ? text(record?.install_command) : undefined
+  let installPlaceholder: string | undefined
+  if (isFCN && !installCommand) {
+    installPlaceholder = hasSavedProtocol
+      ? text(record?.install_command_error) || '当前面板未提供可用的 CatNode 部署命令'
+      : '保存节点后生成 CatNode 部署命令'
+  }
   const tls = Number.parseInt(String(server.tls), 10)
   const networkSettings = server.network_settings
   const networkText =
@@ -201,26 +229,37 @@ export function V2nodeDrawer({ record, children }: NodeDrawerProps) {
               </div>
             )}
           </div>
-          {(protocol === 'fcn-v1' || protocol === 'fcn-v2') && (
+          {supportsPinnedIdentity && (
             <div className="form-group">
               <label>服务器身份验证</label>
               <Select<string>
                 style={{ width: '100%' }}
-                value={text((server.tls_settings as Record<string, unknown> | undefined)?.fcn_trust_mode) || 'ca'}
+                value={usesPinnedIdentity ? 'spki' : 'ca'}
                 options={[{ value: 'ca', label: 'CA 证书验证' }, { value: 'spki', label: '自签证书 + 固定公钥' }]}
-                onChange={(value) => setServer((s) => ({ ...s, tls_settings: {
-                  ...(s.tls_settings as Record<string, unknown> | undefined), fcn_trust_mode: value,
-                  ...(value === 'spki' ? { cert_mode: 'remote' } : {}),
-                } }))}
+                onChange={(value) => setServer((s) => {
+                  const previous = s.tls_settings as Record<string, unknown> | undefined
+                  const saved = record?.tls_settings as Record<string, unknown> | undefined
+                  const savedSupportsPanelCertificate = record?.protocol === 'fcn-v1' || record?.protocol === 'fcn-v2'
+                  const nextTlsSettings = value === 'spki'
+                    ? {
+                      ...(savedSupportsPanelCertificate && saved?.fcn_trust_mode === 'spki' ? saved : undefined),
+                      server_name: previous?.server_name, fcn_trust_mode: 'spki', cert_mode: 'remote',
+                    }
+                    : { ...fcnCaSettings(saved, savedSupportsPanelCertificate), server_name: previous?.server_name }
+                  return { ...s, tls_settings: nextTlsSettings }
+                })}
               />
-              {(server.tls_settings as Record<string, unknown> | undefined)?.fcn_trust_mode === 'spki' && (
-                <p>保存时自动生成证书并下发公钥指纹；无需申请 CA 证书。换公钥后客户端必须刷新订阅。节点下发仅按账号权限组，固定公钥需要支持该功能的核心。</p>
+              {usesPinnedIdentity && (
+                <p>面板保存时生成证书并下发公钥指纹。固定公钥需要客户端核心支持，更换公钥后需刷新订阅。</p>
               )}
               {Boolean(server.parent_id) && <p>前置节点使用父节点的证书身份；修改父节点后生效。</p>}
             </div>
           )}
-          {(protocol === 'fcn-v1' || protocol === 'fcn-v2') && (
+          {supportsPinnedIdentity && (
             <div className="form-group">QUIC + TLS 1.3 · BBR · {protocol === 'fcn-v1' ? '单连接' : '双连接恢复选路'}。需要放行服务端 UDP 端口，使用账号 UUID 授权。</div>
+          )}
+          {protocol === 'fcn-v3' && (
+            <div className="form-group">HTTP/3 + TLS 1.3。放行服务端 UDP 端口，使用系统 CA 信任的证书和账号 UUID 授权。</div>
           )}
           {protocol === 'fastcat-v2' && (
             <div className="form-group">
@@ -390,12 +429,13 @@ export function V2nodeDrawer({ record, children }: NodeDrawerProps) {
           <div className="form-group">
             <label>{protocol === 'fastcat-v2' && server.parent_id ? '前置转发配置（Nginx stream）' : '一键安装指令'}</label>
             {['fastcat-v2', 'fcn-v1', 'fcn-v2', 'fcn-v3'].includes(protocol ?? '') && (
-              <Button disabled={!server.install_command} onClick={() => copyText(text(server.install_command) ?? '')}>
-                {server.parent_id ? '复制前置转发配置' : '复制 CatNode 部署命令'}
+              <Button disabled={!installCommand} onClick={() => installCommand && copyText(installCommand)}>
+                {server.parent_id && protocol !== 'fcn-v3' ? '复制前置转发配置' : '复制 CatNode 部署命令'}
               </Button>
             )}
             <Input.TextArea
-              value={text(server.install_command ?? '')}
+              value={installCommand ?? ''}
+              placeholder={installPlaceholder}
               rows={4}
               readOnly
               // 皮肤里取 --v2b-readonly-bg（见 styles/skins/_shell.scss），legacy 下为原值
@@ -413,45 +453,30 @@ export function V2nodeDrawer({ record, children }: NodeDrawerProps) {
               onChange={(v) => formChange('network_settings', v)}
             />
           )}
-          {child.type === 'tls_settings' && (protocol === 'fcn-v1' || protocol === 'fcn-v2') &&
-            (server.tls_settings as Record<string, unknown> | undefined)?.fcn_trust_mode === 'spki' && (
+          {child.type === 'tls_settings' && usesPinnedIdentity && (
             <div>
               <label>SNI / 证书名称</label>
-              <Input value={text((server.tls_settings as Record<string, unknown> | undefined)?.server_name)}
+              <Input value={text(tlsSettings?.server_name)}
                 placeholder={text(server.host)}
                 onChange={(e) => setServer((s) => ({ ...s, tls_settings: { ...(s.tls_settings as Record<string, unknown> | undefined), server_name: e.target.value.trim() } }))} />
-              <p>身份由固定公钥验证。此名称需要与证书匹配，但不代表该网站官方身份，也不保证隐蔽性。</p>
+              <p>证书覆盖此名称，客户端通过固定公钥验证节点身份。</p>
               <label>公钥指纹（保存后生成）</label>
-              <Input readOnly value={text((server.tls_settings as Record<string, unknown> | undefined)?.fcn_spki_sha256)} />
-              <p>证书到期前自动使用同一密钥续签；私钥仅下发给 CatNode，不进入用户订阅。</p>
-              <Checkbox checked={Boolean((server.tls_settings as Record<string, unknown> | undefined)?.fcn_rotate_key)}
+              <Input readOnly value={text(tlsSettings?.fcn_spki_sha256)} />
+              <p>证书到期前使用同一密钥续签。私钥仅下发给 CatNode。</p>
+              <Checkbox checked={Boolean(tlsSettings?.fcn_rotate_key)}
                 onChange={(e) => setServer((s) => ({ ...s, tls_settings: { ...(s.tls_settings as Record<string, unknown> | undefined), fcn_rotate_key: e.target.checked } }))}>
                 保存时更换公钥（旧订阅需刷新后才能重连）
               </Checkbox>
             </div>
           )}
-          {child.type === 'tls_settings' && protocol === 'fcn-v3' && (
-            <div>
-              <p>使用节点上的可信 CA 证书。请放行服务端 UDP 端口。</p>
-              {([['server_name', 'TLS SNI'], ['cert_file', '证书链绝对路径'], ['key_file', '私钥绝对路径']] as const).map(([field, label]) => (
-                <div className="form-group" key={field}>
-                  <label>{label}</label>
-                  <Input value={text((server.tls_settings as Record<string, unknown> | undefined)?.[field])}
-                    onChange={(e) => {
-                      const value = e.target.value
-                      setServer((s) => ({ ...s, tls_settings: { ...(s.tls_settings as Record<string, unknown> | undefined), cert_mode: 'file', [field]: value } }))
-                    }} />
-                </div>
-              ))}
-            </div>
-          )}
-          {child.type === 'tls_settings' && protocol !== 'fcn-v3' && !((protocol === 'fcn-v1' || protocol === 'fcn-v2') &&
-            (server.tls_settings as Record<string, unknown> | undefined)?.fcn_trust_mode === 'spki') && (
+          {child.type === 'tls_settings' && !usesPinnedIdentity && (
             <TlsSettings
               settings={server.tls_settings}
               tls={server.tls}
               certApply
-              requireTrustedCertificate={protocol === 'fcn-v1' || protocol === 'fcn-v2' || protocol === 'fcn-v3'}
+              requireTrustedCertificate={isFCN}
+              allowPanelCertificate={supportsPinnedIdentity}
+              defaultServerName={isFCN ? text(server.host) || '留空使用连接地址' : undefined}
               onChange={(v) => setServer((s) => ({ ...s, tls_settings: v }))}
             />
           )}

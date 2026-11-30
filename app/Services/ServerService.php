@@ -19,6 +19,8 @@ use Illuminate\Support\Facades\Cache;
 
 class ServerService
 {
+    private const FCN_NATIVE_BOOTSTRAP_URL = 'https://raw.githubusercontent.com/fastcat920/CatNode/main/bootstrap.sh';
+
     public function getAvailableVless(User $user): array
     {
         $servers = [];
@@ -210,7 +212,7 @@ class ServerService
                 $v2node[$key]['_fastcat_parent_mode'] = $parent['tls_settings']['fastcat_transport_mode'] ?? 'auto';
                 $v2node[$key]['_fastcat_managed_sni'] = $parent['host'];
             }
-            if (isset($v2node[$v['parent_id']])) {
+            if (isset($v['parent_id'], $v2node[$v['parent_id']])) {
                 $v2node[$key]['last_check_at'] = Cache::get(CacheKey::get('SERVER_V2NODE_LAST_CHECK_AT', $v['parent_id']));
                 $v2node[$key]['created_at'] = $v2node[$v['parent_id']]['created_at'];
             }
@@ -228,13 +230,22 @@ class ServerService
                 }
             }
             $export = $v2node[$key]->toArray();
-            if (in_array($v['protocol'], ['fcn-v1', 'fcn-v2', 'fcn-v3'], true)) {
+            if ($v['protocol'] === 'fcn-v3') {
+                // This projection also feeds the user-facing JSON node API.
+                $serverName = trim((string) ($export['tls_settings']['server_name'] ?? ''));
+                // Keep the TLS identity when the entry pool substitutes a dial address.
+                $export['tls_settings'] = ['server_name' => $serverName !== '' ? $serverName : $export['host']];
+                $export['encryption_settings'] = null;
+                $export['network_settings'] = null;
+                $export['obfs_password'] = null;
+            }
+            if (in_array($v['protocol'], ['fcn-v1', 'fcn-v2'], true)) {
                 $identityNode = $v2node[$key];
                 $seen = [$key => true];
                 $parentId = $v['parent_id'];
                 while ($parentId && !isset($seen[$parentId])) {
                     $parent = $v2node[$parentId] ?? null;
-                    if (!$parent || !in_array($parent['protocol'], $v['protocol'] === 'fcn-v3' ? ['fcn-v3'] : ['fcn-v1', 'fcn-v2'], true)) break;
+                    if (!$parent || !in_array($parent['protocol'], ['fcn-v1', 'fcn-v2'], true)) break;
                     $identityNode = $parent;
                     $seen[$parentId] = true;
                     $parentId = $parent['parent_id'];
@@ -441,29 +452,16 @@ class ServerService
         $servers = ServerV2node::orderBy('sort', 'ASC')
             ->get()
             ->toArray();
+        $apiHost = config('v2board.server_api_url', config('v2board.app_url'));
+        $fcnApiHost = $this->fcnPanelApiHost();
         foreach ($servers as $k => $v) {
             $servers[$k]['type'] = 'v2node';
             if (isset($v['padding_scheme'])) {
                 $servers[$k]['padding_scheme'] = json_encode($v['padding_scheme']);
             }
 
-            $apiHost = config('v2board.server_api_url', config('v2board.app_url'));
-            if (($v['protocol'] ?? '') === 'fcn-v3') {
-                $bootstrap = config('fastcat.fcn_v3_native_bootstrap_url');
-                if ($bootstrap) {
-                    $servers[$k]['install_command'] = sprintf(
-                        'curl --proto =https --proto-redir =https -fsSLo catnode-install.sh -- %s && bash catnode-install.sh --native --api-host %s --node-id %d --api-key %s',
-                        escapeshellarg($bootstrap), escapeshellarg((string) $apiHost), (int) $v['id'],
-                        escapeshellarg((string) config('v2board.server_token', ''))
-                    );
-                }
-                continue;
-            }
-            if (in_array($v['protocol'] ?? '', ['fcn-v1', 'fcn-v2'], true)) {
-                $servers[$k]['install_command'] = sprintf(
-                    'curl -fsSLo catnode-install.sh https://raw.githubusercontent.com/fastcat920/CatNode/main/bootstrap.sh && bash catnode-install.sh --native --api-host %s --node-id %d --api-key %s',
-                    escapeshellarg((string) $apiHost), (int) $v['id'], escapeshellarg((string) config('v2board.server_token', ''))
-                );
+            if (in_array($v['protocol'] ?? '', ['fcn-v1', 'fcn-v2', 'fcn-v3'], true)) {
+                $servers[$k] = array_replace($servers[$k], $this->fcnDeployment($v, $fcnApiHost));
                 continue;
             }
             if (($v['protocol'] ?? '') === 'fastcat-v2') {
@@ -483,6 +481,46 @@ class ServerService
             );
         }
         return $servers;
+    }
+
+    private function fcnPanelApiHost(): ?string
+    {
+        foreach ([config('v2board.server_api_url'), config('v2board.app_url'), config('app.url')] as $candidate) {
+            $url = trim((string) $candidate);
+            // Match CatNode's accepted API base URL format.
+            if (filter_var($url, FILTER_VALIDATE_URL)
+                && preg_match('~\Ahttps://[a-zA-Z0-9.:-]+(?:/[a-zA-Z0-9._/-]*)?\z~', $url)) {
+                return $url;
+            }
+        }
+        return null;
+    }
+
+    private function fcnDeployment(array $node, ?string $panel): array
+    {
+        $apiKey = (string) config('v2board.server_token', '');
+        if ($apiKey === '') {
+            return ['install_command' => null, 'install_command_error' => '面板未配置节点通讯 Token，无法生成部署命令。'];
+        }
+
+        $bootstrap = self::FCN_NATIVE_BOOTSTRAP_URL;
+        if ($node['protocol'] === 'fcn-v3') {
+            $override = trim((string) config('fastcat.fcn_v3_native_bootstrap_url', ''));
+            if (filter_var($override, FILTER_VALIDATE_URL) && parse_url($override, PHP_URL_SCHEME) === 'https'
+                && parse_url($override, PHP_URL_USER) === null && parse_url($override, PHP_URL_FRAGMENT) === null) {
+                $bootstrap = $override;
+            }
+        }
+
+        // Prompt for the address when the panel has no HTTPS URL in its configuration.
+        $prompt = $panel === null ? "printf '%s' '面板 HTTPS 地址: ' && IFS= read -r catnode_panel_url && " : '';
+        $panelArgument = $panel === null ? '"$catnode_panel_url"' : escapeshellarg($panel);
+        $command = $prompt . sprintf(
+            "curl --proto '=https' --proto-redir '=https' -fsSLo catnode-install.sh -- %s && " .
+            'bash catnode-install.sh --native --api-host %s --node-id %d --api-key %s',
+            escapeshellarg($bootstrap), $panelArgument, (int) $node['id'], escapeshellarg($apiKey)
+        );
+        return ['install_command' => $command];
     }
 
     private function mergeData(&$servers)

@@ -11,21 +11,12 @@ class FastCatV1 extends ClashMeta
     public $flag = 'fastcat-v1';
 
     private $fcnUuid;
-    private $supportsFCNV3;
 
     private const HIDDEN_PROXY_GROUPS = ['自动选择', '故障转移'];
 
-    public function __construct($user, $servers, bool $supportsAuto = false, ?string $device = null, bool $managedV2 = false, bool $transportModes = false, bool $supportsFCN = false, bool $supportsFCNPinning = false, bool $supportsFCNV3 = false)
+    public function __construct($user, $servers, bool $supportsAuto = false, ?string $device = null, bool $managedV2 = false, bool $transportModes = false, bool $supportsFCN = false, bool $supportsFCNPinning = false)
     {
         $this->fcnUuid = $user['uuid'];
-        $this->supportsFCNV3 = $supportsFCNV3;
-        if (!$supportsFCNV3) {
-            $servers = array_values(array_filter($servers, static function ($server) {
-                return ($server['protocol'] ?? '') !== 'fcn-v3';
-            }));
-        }
-        // FCN visibility follows the normal account/group node list only.
-        // Legacy capability arguments are retained for call-site compatibility.
         $directory = (string) config('fastcat.auto_grants_dir', '');
         if ($supportsAuto && $user['u'] + $user['d'] < $user['transfer_enable']) {
             $servers = FastCatAutoGrants::apply($servers, (int) $user['id'], $directory, $device, $managedV2, $transportModes);
@@ -38,13 +29,12 @@ class FastCatV1 extends ClashMeta
     protected function buildCustomProxy(array $server): ?array
     {
         $protocol = $server['protocol'] ?? $server['type'] ?? '';
-        if ($protocol === 'fcn-v3' && $this->supportsFCNV3) {
+        if ($protocol === 'fcn-v3') {
             return [
-                'name' => $server['name'], 'type' => 'fcn-v3',
+                'type' => 'fcn-v3', 'name' => $server['name'],
                 'server' => $server['host'], 'port' => (int) $server['port'],
-                'uuid' => $this->fcnUuid,
-                'sni' => ($server['tls_settings']['server_name'] ?? '') ?: $server['host'],
-                'udp' => true,
+                'sni' => !empty($server['tls_settings']['server_name']) ? $server['tls_settings']['server_name'] : $server['host'],
+                'uuid' => $this->fcnUuid, 'udp' => true,
             ];
         }
         if (in_array($protocol, ['fcn-v1', 'fcn-v2'], true)) {

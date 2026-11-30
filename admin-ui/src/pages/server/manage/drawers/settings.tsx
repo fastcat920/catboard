@@ -11,8 +11,8 @@ const flag = (value: unknown) => Boolean(Number.parseInt(String(value), 10))
 
 function useSettings(initial: unknown, defaults: () => Settings, onChange: (settings: Settings) => void) {
   const [settings, setSettings] = useState<Settings>(() => (isEmpty(initial) ? defaults() : (initial as Settings)))
-  const change = (key: string, value: unknown) => {
-    const next = { ...settings, [key]: value }
+  const change = (key: string, value: unknown, update: Settings = {}) => {
+    const next = { ...settings, ...update, [key]: value }
     setSettings(next)
     onChange(next)
   }
@@ -26,16 +26,35 @@ interface TlsSettingsProps {
   /** 显示证书申请相关字段（仅 V2node） */
   certApply?: boolean
   requireTrustedCertificate?: boolean
+  allowPanelCertificate?: boolean
+  defaultServerName?: string
   onChange: (settings: Settings) => void
 }
 
+export function fcnCertificateOptions(allowPanelCertificate: boolean) {
+  return [
+    { value: 'http', label: 'HTTP 自动申请' },
+    { value: 'dns', label: 'DNS 自动申请' },
+    { value: 'file', label: '文件（已有证书）' },
+    ...(allowPanelCertificate ? [{ value: 'remote', label: '面板下发可信证书' }] : []),
+  ]
+}
+
 /** 安全性配置（Vless、V2node）：TLS 与 Reality 共用 */
-export function TlsSettings({ settings: initial, tls: tlsProp, certApply: certProp, requireTrustedCertificate = false, onChange }: TlsSettingsProps) {
+export function TlsSettings({
+  settings: initial,
+  tls: tlsProp,
+  certApply: certProp,
+  requireTrustedCertificate = false,
+  allowPanelCertificate = true,
+  defaultServerName,
+  onChange,
+}: TlsSettingsProps) {
   const [settings, change] = useSettings(
     initial,
     () => ({
       server_name: '',
-      cert_mode: 'self',
+      cert_mode: requireTrustedCertificate ? undefined : 'self',
       provider: '',
       dns_env: '',
       reject_unknown_sni: '0',
@@ -50,41 +69,76 @@ export function TlsSettings({ settings: initial, tls: tlsProp, certApply: certPr
   const isTls = tls == 1
   const isReality = tls == 2
   const e = settings
+  const fcnModes = fcnCertificateOptions(allowPanelCertificate)
+  const certificateMode = requireTrustedCertificate && !fcnModes.some(({ value }) => value === e.cert_mode)
+    ? undefined
+    : e.cert_mode
+  const pathPlaceholder = requireTrustedCertificate
+    ? certificateMode === 'file' ? '填写节点上的绝对路径' : '留空使用节点默认路径'
+    : '留空在/etc/v2node/目录自动生成'
+  const pathFields = (
+    <>
+      <div className="form-group">
+        <label>{requireTrustedCertificate ? '证书链文件路径' : '证书公钥文件地址Cert File Path'}</label>
+        <Input
+          value={text(e.cert_file)}
+          onChange={(ev) => change('cert_file', ev.target.value)}
+          placeholder={pathPlaceholder}
+        />
+      </div>
+      <div className="form-group">
+        <label>{requireTrustedCertificate ? '证书私钥文件路径' : '证书私钥文件地址Key File Path'}</label>
+        <Input
+          value={text(e.key_file)}
+          onChange={(ev) => change('key_file', ev.target.value)}
+          placeholder={pathPlaceholder}
+        />
+      </div>
+    </>
+  )
 
   return (
     <>
       <div>
+        {requireTrustedCertificate && <p>使用系统信任的证书。SNI 留空时使用连接地址，自动申请需要你控制的域名。</p>}
         <div className="form-group">
           <label>Server Name(SNI)</label>
           <Input
             value={text(e.server_name)}
             onChange={(ev) => change('server_name', ev.target.value)}
-            placeholder={isReality ? 'REALITY必填，与后端保持一致' : ''}
+            placeholder={isReality ? 'REALITY必填，与后端保持一致' : defaultServerName}
           />
         </div>
         {isTls && certApply && (
           <div className="form-group">
             <label>证书模式Cert Mode</label>
             <Select<string>
-              value={requireTrustedCertificate && !['file', 'http', 'dns', 'remote'].includes(String(e.cert_mode))
-                ? undefined
-                : (e.cert_mode as string | undefined) ?? 'self'}
-              placeholder="选择证书模式"
+              value={requireTrustedCertificate ? text(certificateMode) : text(certificateMode) ?? 'self'}
+              placeholder={requireTrustedCertificate ? '选择证书模式' : undefined}
               style={{ width: '100%' }}
-              onChange={(v) => change('cert_mode', v)}
-              options={[
-                ...(requireTrustedCertificate
-                  ? [{ value: 'file', label: '已有可信证书文件' }]
-                  : [{ value: 'self', label: '自签名' }]),
-                { value: 'remote', label: requireTrustedCertificate ? '面板下发可信证书' : '自签名(面板下发)' },
+              onChange={(v) => {
+                // Changing ownership of the certificate must not reuse a former file-mode path.
+                const clearPaths = requireTrustedCertificate && certificateMode === 'file' && v !== certificateMode
+                change('cert_mode', v, clearPaths ? { cert_file: undefined, key_file: undefined } : {})
+              }}
+              options={requireTrustedCertificate ? fcnModes : [
+                { value: 'self', label: '自签名' },
+                { value: 'file', label: '文件（已有证书）' },
+                { value: 'remote', label: '自签名(面板下发)' },
                 { value: 'http', label: 'HTTP申请' },
                 { value: 'dns', label: 'DNS申请' },
-                ...(!requireTrustedCertificate ? [{ value: 'none', label: '无证书(关闭TLS)' }] : []),
+                { value: 'none', label: '无证书(关闭TLS)' },
               ]}
             />
+            {requireTrustedCertificate && certificateMode === 'http' && (
+              <p>域名应解析到节点。CatNode 通过公网 TCP 80 申请和续期证书，节点需能监听此端口。</p>
+            )}
+            {requireTrustedCertificate && certificateMode === 'dns' && (
+              <p>CatNode 通过 DNS 服务商申请和续期证书，可在 TCP 80 已占用的节点使用。</p>
+            )}
           </div>
         )}
-        {e.cert_mode == 'dns' && certApply && (
+        {certificateMode == 'dns' && certApply && (
           <div className="form-group">
             <label>
               DNS解析提供商Provider{' '}
@@ -99,37 +153,35 @@ export function TlsSettings({ settings: initial, tls: tlsProp, certApply: certPr
             />
           </div>
         )}
-        {e.cert_mode == 'dns' && certApply && (
+        {certificateMode == 'dns' && certApply && (
           <div className="form-group">
-            <label>DNS env</label>
-            <Input
-              value={text(e.dns_env)}
-              onChange={(ev) => change('dns_env', ev.target.value)}
-              placeholder="书写格式CF_DNS_API_TOKEN=xxxxxxx如有多条使用逗号,分隔"
-            />
+            <label>{requireTrustedCertificate ? 'DNS API 凭据' : 'DNS env'}</label>
+            {requireTrustedCertificate ? (
+              <Input.Password
+                value={text(e.dns_env)}
+                onChange={(ev) => change('dns_env', ev.target.value)}
+                placeholder="CF_DNS_API_TOKEN=…，多项以逗号分隔"
+                autoComplete="off"
+              />
+            ) : (
+              <Input
+                value={text(e.dns_env)}
+                onChange={(ev) => change('dns_env', ev.target.value)}
+                placeholder="书写格式CF_DNS_API_TOKEN=xxxxxxx如有多条使用逗号,分隔"
+              />
+            )}
+            {requireTrustedCertificate && <p>节点环境已配置 API 凭据时可留空。</p>}
           </div>
         )}
-        {isTls && e.cert_mode != 'none' && certApply && (
-          <div className="form-group">
-            <label>证书公钥文件地址Cert File Path</label>
-            <Input
-              value={text(e.cert_file)}
-              onChange={(ev) => change('cert_file', ev.target.value)}
-              placeholder="留空在/etc/v2node/目录自动生成"
-            />
-          </div>
+        {isTls && certApply && (requireTrustedCertificate ? Boolean(certificateMode) : certificateMode != 'none') && (
+          requireTrustedCertificate && certificateMode !== 'file' ? (
+            <details className="form-group">
+              <summary>{e.cert_file || e.key_file ? '自定义证书文件路径（已配置）' : '自定义证书文件路径（可选）'}</summary>
+              {pathFields}
+            </details>
+          ) : pathFields
         )}
-        {isTls && e.cert_mode != 'none' && certApply && (
-          <div className="form-group">
-            <label>证书私钥文件地址Key File Path</label>
-            <Input
-              value={text(e.key_file)}
-              onChange={(ev) => change('key_file', ev.target.value)}
-              placeholder="留空在/etc/v2node/目录自动生成"
-            />
-          </div>
-        )}
-        {isTls && e.cert_mode == 'remote' && certApply && (
+        {isTls && certificateMode == 'remote' && certApply && !requireTrustedCertificate && (
           <div className="form-group">
             <label>pinnedPeerCertSha256</label>
             <Input
@@ -141,6 +193,10 @@ export function TlsSettings({ settings: initial, tls: tlsProp, certApply: certPr
             />
           </div>
         )}
+        {isTls && certificateMode == 'remote' && requireTrustedCertificate && <>
+          <div className="form-group"><label>证书链 PEM</label><Input.TextArea rows={4} value={text(e.tls_cert)} onChange={(ev) => change('tls_cert', ev.target.value)} /></div>
+          <div className="form-group"><label>证书私钥 PEM</label><Input.TextArea rows={4} value={text(e.tls_key)} onChange={(ev) => change('tls_key', ev.target.value)} /></div>
+        </>}
         {isReality && (
           <div className="form-group">
             <label>Server Address</label>
@@ -202,6 +258,7 @@ export function TlsSettings({ settings: initial, tls: tlsProp, certApply: certPr
             />
           </div>
         )}
+        {!requireTrustedCertificate && <>
         <div className="form-group">
           <label>FingerPrint</label>
           <Select<string>
@@ -295,6 +352,7 @@ export function TlsSettings({ settings: initial, tls: tlsProp, certApply: certPr
             />
           </div>
         )}
+        </>}
       </div>
     </>
   )

@@ -1,4 +1,14 @@
 {
+  "../../../../Users/pizihu/Projects/FCboard/admin-ui/node_modules/.pnpm/ace-builds@1.44.0/node_modules/ace-builds/src-noconflict/worker-json.js": {
+    "file": "assets/worker-json-8CDXFfik.js",
+    "src": "../../../../Users/pizihu/Projects/FCboard/admin-ui/node_modules/.pnpm/ace-builds@1.44.0/node_modules/ace-builds/src-noconflict/worker-json.js"
+  },
+  "../../../../Users/pizihu/Projects/FCboard/admin-ui/node_modules/.pnpm/darkreader@4.9.132/node_modules/darkreader/darkreader.mjs": {
+    "file": "assets/darkreader-Cmw0ewJI.js",
+    "name": "darkreader",
+    "src": "../../../../Users/pizihu/Projects/FCboard/admin-ui/node_modules/.pnpm/darkreader@4.9.132/node_modules/darkreader/darkreader.mjs",
+    "isDynamicEntry": true
+  },
   "_AdminLayout-BbTYaaPi.js": {
     "file": "assets/AdminLayout-BbTYaaPi.js",
     "name": "AdminLayout",
@@ -99,6 +109,14 @@
   "_LinkOutlined-BSjc5lhw.js": {
     "file": "assets/LinkOutlined-BSjc5lhw.js",
     "name": "LinkOutlined",
+    "imports": [
+      "_rolldown-runtime-hePW80VL.js",
+      "_staticApi-HeytMHj0.js"
+    ]
+  },
+  "_OrderedListOutlined-DxD5SG3t.js": {
+    "file": "assets/OrderedListOutlined-DxD5SG3t.js",
+    "name": "OrderedListOutlined",
     "imports": [
       "_rolldown-runtime-hePW80VL.js",
       "_staticApi-HeytMHj0.js"
@@ -268,7 +286,7 @@
       "_staticApi-HeytMHj0.js"
     ],
     "dynamicImports": [
-      "node_modules/.pnpm/darkreader@4.9.132/node_modules/darkreader/darkreader.mjs"
+      "../../../../Users/pizihu/Projects/FCboard/admin-ui/node_modules/.pnpm/darkreader@4.9.132/node_modules/darkreader/darkreader.mjs"
     ]
   },
   "_date-picker-uYVlbayM.js": {
@@ -365,6 +383,13 @@
       "_darkMode-B6CJfQTR.js"
     ]
   },
+  "_markdown-it-qurWmgGq.js": {
+    "file": "assets/markdown-it-qurWmgGq.js",
+    "name": "markdown-it",
+    "imports": [
+      "_rolldown-runtime-hePW80VL.js"
+    ]
+  },
   "_modal-BxWaDp_t.js": {
     "file": "assets/modal-BxWaDp_t.js",
     "name": "modal",
@@ -380,6 +405,15 @@
     "imports": [
       "_staticApi-HeytMHj0.js",
       "_request-D2I3tlpY.js"
+    ]
+  },
+  "_popover-CszZJcz1.js": {
+    "file": "assets/popover-CszZJcz1.js",
+    "name": "popover",
+    "imports": [
+      "_rolldown-runtime-hePW80VL.js",
+      "_staticApi-HeytMHj0.js",
+      "_useForm-CRz8eQxe.js"
     ]
   },
   "_queries-CZ66grm1.js": {
@@ -578,7 +612,7 @@
     ]
   },
   "index.html": {
-    "file": "assets/index-Z_QDgOFN.js",
+    "file": "assets/index-ChDVZcZK.js",
     "name": "index",
     "src": "index.html",
     "isEntry": true,
@@ -632,16 +666,6 @@
       "assets/Simple-Line-Icons-BAgH0-Pt.woff"
     ]
   },
-  "node_modules/.pnpm/ace-builds@1.44.0/node_modules/ace-builds/src-noconflict/worker-json.js": {
-    "file": "assets/worker-json-8CDXFfik.js",
-    "src": "node_modules/.pnpm/ace-builds@1.44.0/node_modules/ace-builds/src-noconflict/worker-json.js"
-  },
-  "node_modules/.pnpm/darkreader@4.9.132/node_modules/darkreader/darkreader.mjs": {
-    "file": "assets/darkreader-Cmw0ewJI.js",
-    "name": "darkreader",
-    "src": "node_modules/.pnpm/darkreader@4.9.132/node_modules/darkreader/darkreader.mjs",
-    "isDynamicEntry": true
-  },
   "src/assets/fonts/fontawesome/fa-brands-400.woff": {
     "file": "assets/fa-brands-400-kK0FQ5N5.woff",
     "src": "src/assets/fonts/fontawesome/fa-brands-400.woff"
@@ -675,7 +699,7 @@
     "src": "src/assets/fonts/simple-line-icons/Simple-Line-Icons.woff2"
   },
   "src/pages/aliyun-dns/AliyunDnsPage.tsx": {
-    "file": "assets/AliyunDnsPage-D6Mo3zP_.js",
+    "file": "assets/AliyunDnsPage-DLb7bzj_.js",
     "name": "AliyunDnsPage",
     "src": "src/pages/aliyun-dns/AliyunDnsPage.tsx",
     "isDynamicEntry": true,
@@ -704,6 +728,7 @@
       "_lib-CRCvPKkT.js",
       "_GlobalOutlined-CQzpATpj.js",
       "_LinkOutlined-BSjc5lhw.js",
+      "_OrderedListOutlined-DxD5SG3t.js",
       "_ThunderboltOutlined-BEXbV-SK.js",
       "_request-D2I3tlpY.js",
       "_AdminLayout-BbTYaaPi.js"
@@ -946,7 +971,7 @@
     ]
   },
   "src/pages/knowledge/KnowledgePage.tsx": {
-    "file": "assets/KnowledgePage-oCuLdyWU.js",
+    "file": "assets/KnowledgePage-BK6PDCOd.js",
     "name": "KnowledgePage",
     "src": "src/pages/knowledge/KnowledgePage.tsx",
     "isDynamicEntry": true,
@@ -969,7 +994,8 @@
       "_TableBlock-CaaIyUoB.js",
       "_confirmDelete-BcRp4KVx.js",
       "_FormGroup-D1ZYUfc5.js",
-      "_format-BqIWK_xw.js"
+      "_format-BqIWK_xw.js",
+      "_markdown-it-qurWmgGq.js"
     ],
     "css": [
       "assets/KnowledgePage-BaGo5uv4.css"
@@ -1018,7 +1044,7 @@
     ]
   },
   "src/pages/notice/NoticePage.tsx": {
-    "file": "assets/NoticePage-BPvHl2Mh.js",
+    "file": "assets/NoticePage-hGiak-9e.js",
     "name": "NoticePage",
     "src": "src/pages/notice/NoticePage.tsx",
     "isDynamicEntry": true,
@@ -1027,7 +1053,9 @@
       "_staticApi-HeytMHj0.js",
       "_query--hTGPaFq.js",
       "_config-DFWtFCDM.js",
+      "_useForm-CRz8eQxe.js",
       "_select-BQdeuFo0.js",
+      "_popover-CszZJcz1.js",
       "_button-DRhHkcc1.js",
       "_PlusOutlined-BLewF-m2.js",
       "_divider-BnN-fV_R.js",
@@ -1035,13 +1063,18 @@
       "_modal-BxWaDp_t.js",
       "_switch-BpNQmoxS.js",
       "_V2Table-DeUHvjj3.js",
+      "_OrderedListOutlined-DxD5SG3t.js",
       "_request-D2I3tlpY.js",
       "_AdminLayout-BbTYaaPi.js",
       "_user-Bj_-W0dK.js",
       "_TableBlock-CaaIyUoB.js",
       "_confirmDelete-BcRp4KVx.js",
       "_FormGroup-D1ZYUfc5.js",
-      "_format-BqIWK_xw.js"
+      "_format-BqIWK_xw.js",
+      "_markdown-it-qurWmgGq.js"
+    ],
+    "css": [
+      "assets/NoticePage-vPWH_6Hq.css"
     ]
   },
   "src/pages/order/OrderPage.tsx": {
@@ -1173,7 +1206,7 @@
     ]
   },
   "src/pages/server/manage/ServerManagePage.tsx": {
-    "file": "assets/ServerManagePage-BFL-UiLg.js",
+    "file": "assets/ServerManagePage-DAnarVaY.js",
     "name": "ServerManagePage",
     "src": "src/pages/server/manage/ServerManagePage.tsx",
     "isDynamicEntry": true,
@@ -1188,6 +1221,7 @@
       "_alert-DZ6Qz4xd.js",
       "_table-BCrWWqUe.js",
       "_select-BQdeuFo0.js",
+      "_popover-CszZJcz1.js",
       "_badge-CrMMyuJv.js",
       "_button-DRhHkcc1.js",
       "_PlusOutlined-BLewF-m2.js",

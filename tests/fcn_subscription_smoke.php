@@ -47,16 +47,25 @@ $preserved = \App\Services\FastCatAutoGrants::apply([$nodes[0]], 42, '/unused-le
 check(($preserved[0]['protocol'] ?? '') === 'fcn-v1' && !isset($preserved[0]['_fastcat_auto_proxy']), 'legacy grant changed FCN identity');
 echo "FCN legacy override isolation passed\n";
 
-$nodes[] = ['id'=>3,'type'=>'v2node','protocol'=>'fcn-v3','name'=>'FCN v3','host'=>'v3.example','port'=>443,'tls_settings'=>['server_name'=>'v3-cert.example']];
-foreach ([false,true] as $v3Capable) {
-    $app = new FCNProbe($user, $nodes, true, null, false, false, true, true, $v3Capable);
+$v3 = [
+    'id' => 3, 'type' => 'v2node', 'protocol' => 'fcn-v3', 'name' => 'FCN v3',
+    'host' => 'v3.example', 'port' => '443', 'tls_settings' => [
+        'server_name' => 'cert.example', 'fcn_spki_sha256' => 'ignored-pin', 'tls_key' => 'ignored-inline-key',
+    ],
+];
+foreach ([false, true] as $olderCapabilities) {
+    $app = new FCNProbe($user, array_merge([$v3], $nodes), true, null, false, false,
+        $olderCapabilities, $olderCapabilities);
     $visible = $property->getValue($app);
-    check(count($visible) === ($v3Capable ? 3 : 2), 'v3 visibility must follow the advertised codec');
-    if (!$v3Capable) continue;
-    $proxy = $app->proxy($visible[2]);
-    check($proxy === [
-        'name' => 'FCN v3', 'type' => 'fcn-v3', 'server' => 'v3.example', 'port' => 443,
-        'uuid' => $user['uuid'], 'sni' => 'v3-cert.example', 'udp' => true,
-    ], 'v3 subscription differs from client parser contract');
+    check(count($visible) === 3, 'FCN v3 visibility must follow the same group selection as FCN v1/v2');
+    check($app->proxy($visible[0]) === [
+        'type' => 'fcn-v3', 'name' => 'FCN v3', 'server' => 'v3.example', 'port' => 443,
+        'sni' => 'cert.example', 'uuid' => $user['uuid'], 'udp' => true,
+    ], 'FCN v3 subscription must include only the CA/UUID contract fields');
+    $unentitled = new FCNProbe($user, $nodes, true, null, false, false, $olderCapabilities, $olderCapabilities);
+    check($property->getValue($unentitled) === $nodes, 'FCN v3 was added to an already selected list without it');
 }
-echo "FCN v3 capability and subscription contract passed\n";
+$v3['tls_settings']['server_name'] = '';
+check($app->proxy($v3)['sni'] === 'v3.example', 'FCN v3 must fall back to the server hostname for an empty SNI');
+check(\App\Services\FastCatAutoGrants::apply([$v3], 42, '/unused-legacy-grants') === [$v3], 'legacy grant changed FCN v3 identity');
+echo "FCN v3 account subscription without capability filtering and CA-only projection passed\n";

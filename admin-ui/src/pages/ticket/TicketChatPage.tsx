@@ -106,17 +106,17 @@ function TicketChat() {
       >
         {ticket?.message.map((item) =>
           item.is_me ? (
-            <div key={item.id}>
+            <div key={item.id} style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}>
               <div className="font-size-sm text-muted my-2 text-right">{formatTime(item.created_at)}</div>
               <div className="text-right ml-4">
-                <div className="d-inline-block bg-gray-lighter px-3 py-2 mb-2 mw-100 rounded text-left">{item.message}</div>
+                <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }} className="d-inline-block bg-gray-lighter px-3 py-2 mb-2 mw-100 rounded text-left">{item.message}</div>
               </div>
             </div>
           ) : (
-            <div key={item.id}>
+            <div key={item.id} style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
               <div className="font-size-sm text-muted my-2">{formatTime(item.created_at)}</div>
               <div className="mr-4">
-                <div className="d-inline-block bg-success-lighter px-3 py-2 mb-2 mw-100 rounded text-left">
+                <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }} className="d-inline-block bg-success-lighter px-3 py-2 mb-2 mw-100 rounded text-left">
                   {item.message}
                 </div>
               </div>

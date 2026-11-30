@@ -1,14 +1,4 @@
 {
-  "../../../../Users/pizihu/Projects/FCboard/admin-ui/node_modules/.pnpm/ace-builds@1.44.0/node_modules/ace-builds/src-noconflict/worker-json.js": {
-    "file": "assets/worker-json-8CDXFfik.js",
-    "src": "../../../../Users/pizihu/Projects/FCboard/admin-ui/node_modules/.pnpm/ace-builds@1.44.0/node_modules/ace-builds/src-noconflict/worker-json.js"
-  },
-  "../../../../Users/pizihu/Projects/FCboard/admin-ui/node_modules/.pnpm/darkreader@4.9.132/node_modules/darkreader/darkreader.mjs": {
-    "file": "assets/darkreader-Cmw0ewJI.js",
-    "name": "darkreader",
-    "src": "../../../../Users/pizihu/Projects/FCboard/admin-ui/node_modules/.pnpm/darkreader@4.9.132/node_modules/darkreader/darkreader.mjs",
-    "isDynamicEntry": true
-  },
   "_AdminLayout-BbTYaaPi.js": {
     "file": "assets/AdminLayout-BbTYaaPi.js",
     "name": "AdminLayout",
@@ -286,7 +276,7 @@
       "_staticApi-HeytMHj0.js"
     ],
     "dynamicImports": [
-      "../../../../Users/pizihu/Projects/FCboard/admin-ui/node_modules/.pnpm/darkreader@4.9.132/node_modules/darkreader/darkreader.mjs"
+      "node_modules/.pnpm/darkreader@4.9.132/node_modules/darkreader/darkreader.mjs"
     ]
   },
   "_date-picker-uYVlbayM.js": {
@@ -612,7 +602,7 @@
     ]
   },
   "index.html": {
-    "file": "assets/index-ChDVZcZK.js",
+    "file": "assets/index-DdN7TdPw.js",
     "name": "index",
     "src": "index.html",
     "isEntry": true,
@@ -665,6 +655,16 @@
       "assets/Simple-Line-Icons-D0KobG-u.woff2",
       "assets/Simple-Line-Icons-BAgH0-Pt.woff"
     ]
+  },
+  "node_modules/.pnpm/ace-builds@1.44.0/node_modules/ace-builds/src-noconflict/worker-json.js": {
+    "file": "assets/worker-json-8CDXFfik.js",
+    "src": "node_modules/.pnpm/ace-builds@1.44.0/node_modules/ace-builds/src-noconflict/worker-json.js"
+  },
+  "node_modules/.pnpm/darkreader@4.9.132/node_modules/darkreader/darkreader.mjs": {
+    "file": "assets/darkreader-Cmw0ewJI.js",
+    "name": "darkreader",
+    "src": "node_modules/.pnpm/darkreader@4.9.132/node_modules/darkreader/darkreader.mjs",
+    "isDynamicEntry": true
   },
   "src/assets/fonts/fontawesome/fa-brands-400.woff": {
     "file": "assets/fa-brands-400-kK0FQ5N5.woff",
@@ -1277,7 +1277,7 @@
     ]
   },
   "src/pages/ticket/TicketChatPage.tsx": {
-    "file": "assets/TicketChatPage-GpihHQre.js",
+    "file": "assets/TicketChatPage-gEOiaqQ3.js",
     "name": "TicketChatPage",
     "src": "src/pages/ticket/TicketChatPage.tsx",
     "isDynamicEntry": true,

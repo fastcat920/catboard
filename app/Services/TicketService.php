@@ -18,7 +18,7 @@ class TicketService {
             'ticket_id' => $ticket->id,
             'message' => $message
         ]);
-        if ($userId !== $ticket->user_id) {
+        if ((int)$userId !== (int)$ticket->user_id) {
             $ticket->reply_status = 1;
         } else {
             $ticket->reply_status = 0;
@@ -46,7 +46,7 @@ class TicketService {
             'message' => $message
         ]);
         $ticket->status = 0;
-        if ($userId !== $ticket->user_id) {
+        if ((int)$userId !== (int)$ticket->user_id) {
             $ticket->reply_status = 1;
         } else {
             $ticket->reply_status = 0;

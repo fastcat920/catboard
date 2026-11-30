@@ -20,7 +20,7 @@
   </script>
 
   <script defer src="/theme/default/static/js/754.34eefdb9.js?v={{ $version }}"></script>
-  <script defer src="/theme/default/static/js/index.2887e91c.js?v={{ $version }}"></script>
+  <script defer src="/theme/default/static/js/index.1bc3e03d.js?v={{ $version }}"></script>
 </head>
 <body>
   <div id="app"></div>

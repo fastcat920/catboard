@@ -1,4 +1,5 @@
-import { Input, Select } from 'antd'
+import { copyText } from '@/utils/clipboard'
+import { Button, Checkbox, Input, Select } from 'antd'
 import { JsLink } from '@/components/JsLink'
 import { json4, NetworkSettingsEditor, PaddingSchemeEditor } from './editors'
 import { EncryptionSettings, TlsSettings } from './settings'
@@ -40,8 +41,12 @@ const NETWORK_PLACEHOLDERS = {
 }
 
 export const PROTOCOLS = [
+  { value: 'fcn-v1', label: 'FCN v1' },
+  { value: 'fcn-v2', label: 'FCN v2' },
+  { value: 'fcn-v3', label: 'FCN v3' },
   { value: 'anytls', label: 'AnyTLS' },
   { value: 'hysteria2', label: 'Hysteria2' },
+  { value: 'fastcat-v2', label: 'FastCat v2' },
   { value: 'shadowsocks', label: 'Shadowsocks' },
   { value: 'trojan', label: 'Trojan' },
   { value: 'tuic', label: 'Tuic' },
@@ -49,9 +54,9 @@ export const PROTOCOLS = [
   { value: 'vmess', label: 'VMess' },
 ]
 /** 这些协议必须使用 TLS：切换到它们时安全性自动设为 TLS */
-const TLS_REQUIRED = ['anytls', 'hysteria2', 'trojan', 'tuic']
+const TLS_REQUIRED = ['fcn-v1', 'fcn-v2', 'fcn-v3', 'fastcat-v2', 'anytls', 'hysteria2', 'trojan', 'tuic']
 /** 安全性默认显示为 TLS 的协议 */
-const TLS_DEFAULT = ['hysteria2', 'trojan', 'tuic']
+const TLS_DEFAULT = ['fcn-v1', 'fcn-v2', 'fcn-v3', 'fastcat-v2', 'hysteria2', 'trojan', 'tuic']
 
 function NetworkRow({ server, change, onEdit }: { server: NodeForm; change: Change; onEdit: () => void }) {
   const isShadowsocks = server.protocol == 'shadowsocks'
@@ -105,7 +110,12 @@ export function V2nodeDrawer({ record, children }: NodeDrawerProps) {
     setServer((s) => stringifySettings(s, 'network_settings'))
   }
   const formChange: Change = (key, value) => {
-    if (key === 'protocol' && TLS_REQUIRED.includes(value as string)) {
+    if (key === 'protocol' && value === 'fcn-v3') {
+      setServer((s) => ({ ...s, protocol: value, tls: 1, network: 'tcp', flow: null, network_settings: null,
+        tls_settings: { cert_mode: 'file' } }))
+    } else if (key === 'protocol' && ['fastcat-v2', 'fcn-v1', 'fcn-v2'].includes(value as string)) {
+      setServer((s) => ({ ...s, protocol: value, tls: 1, network: 'tcp', flow: null, network_settings: null }))
+    } else if (key === 'protocol' && TLS_REQUIRED.includes(value as string)) {
       setServer((s) => ({ ...s, protocol: value, tls: 1 }))
     } else {
       change(key, value)
@@ -191,10 +201,72 @@ export function V2nodeDrawer({ record, children }: NodeDrawerProps) {
               </div>
             )}
           </div>
+          {(protocol === 'fcn-v1' || protocol === 'fcn-v2') && (
+            <div className="form-group">
+              <label>服务器身份验证</label>
+              <Select<string>
+                style={{ width: '100%' }}
+                value={text((server.tls_settings as Record<string, unknown> | undefined)?.fcn_trust_mode) || 'ca'}
+                options={[{ value: 'ca', label: 'CA 证书验证' }, { value: 'spki', label: '自签证书 + 固定公钥' }]}
+                onChange={(value) => setServer((s) => ({ ...s, tls_settings: {
+                  ...(s.tls_settings as Record<string, unknown> | undefined), fcn_trust_mode: value,
+                  ...(value === 'spki' ? { cert_mode: 'remote' } : {}),
+                } }))}
+              />
+              {(server.tls_settings as Record<string, unknown> | undefined)?.fcn_trust_mode === 'spki' && (
+                <p>保存时自动生成证书并下发公钥指纹；无需申请 CA 证书。换公钥后客户端必须刷新订阅。节点下发仅按账号权限组，固定公钥需要支持该功能的核心。</p>
+              )}
+              {Boolean(server.parent_id) && <p>前置节点使用父节点的证书身份；修改父节点后生效。</p>}
+            </div>
+          )}
+          {(protocol === 'fcn-v1' || protocol === 'fcn-v2') && (
+            <div className="form-group">QUIC + TLS 1.3 · BBR · {protocol === 'fcn-v1' ? '单连接' : '双连接恢复选路'}。需要放行服务端 UDP 端口，使用账号 UUID 授权。</div>
+          )}
+          {protocol === 'fastcat-v2' && (
+            <div className="form-group">
+              <label>协议组合</label>
+              <Select
+                style={{ width: '100%' }}
+                value={text((server.tls_settings as Record<string, unknown> | undefined)?.fastcat_transport_mode) || 'auto'}
+                options={[
+                  { value: 'auto', label: server.parent_id ? '跟随父节点' : '自动（HTTP/2 + HTTP/3）' },
+                  { value: 'h2', label: '仅 HTTP/2' },
+                  { value: 'h3', label: '仅 HTTP/3' },
+                ]}
+                onChange={(value) => setServer((s) => ({
+                  ...s,
+                  tls_settings: { ...(s.tls_settings as Record<string, unknown> | undefined), fastcat_transport_mode: value },
+                }))}
+              />
+              <label>密钥交换</label>
+              <Select
+                style={{ width: '100%' }}
+                value={text((server.tls_settings as Record<string, unknown> | undefined)?.fastcat_tls_key_exchange) || 'default'}
+                options={[
+                  { value: 'default', label: '默认协商' },
+                  { value: 'x25519', label: 'X25519' },
+                  { value: 'x25519mlkem768', label: 'X25519MLKEM768' },
+                ]}
+                onChange={(value) => setServer((s) => ({
+                  ...s,
+                  tls_settings: { ...(s.tls_settings as Record<string, unknown> | undefined), fastcat_tls_key_exchange: value },
+                }))}
+              />
+              <label>入口 IPv4（可选）</label>
+              <Input
+                placeholder="直接拨号此 IP，证书仍按连接域名校验"
+                value={text((server.tls_settings as Record<string, unknown> | undefined)?.fastcat_endpoint_ipv4)}
+                onChange={(e) => setServer((s) => ({
+                  ...s,
+                  tls_settings: { ...(s.tls_settings as Record<string, unknown> | undefined), fastcat_endpoint_ipv4: e.target.value.trim() || null },
+                }))}
+              />
+            </div>
+          )}
           {protocol == 'shadowsocks' && (
             <NetworkRow server={server} change={formChange} onEdit={() => showChild('编辑协议配置', 'network_settings')} />
           )}
-          {protocol != null && protocol != 'hysteria2' && protocol != 'shadowsocks' && protocol != 'tuic' && (
+          {protocol != null && protocol != 'fastcat-v2' && protocol != 'fcn-v1' && protocol != 'fcn-v2' && protocol != 'fcn-v3' && protocol != 'hysteria2' && protocol != 'shadowsocks' && protocol != 'tuic' && (
             <NetworkRow server={server} change={formChange} onEdit={() => showChild('编辑协议配置', 'network_settings')} />
           )}
           {server.network != null &&
@@ -316,9 +388,14 @@ export function V2nodeDrawer({ record, children }: NodeDrawerProps) {
           <ParentField type="v2node" server={server} change={formChange} />
           <RouteField server={server} change={formChange} />
           <div className="form-group">
-            <label>一键安装指令</label>
+            <label>{protocol === 'fastcat-v2' && server.parent_id ? '前置转发配置（Nginx stream）' : '一键安装指令'}</label>
+            {['fastcat-v2', 'fcn-v1', 'fcn-v2', 'fcn-v3'].includes(protocol ?? '') && (
+              <Button disabled={!server.install_command} onClick={() => copyText(text(server.install_command) ?? '')}>
+                {server.parent_id ? '复制前置转发配置' : '复制 CatNode 部署命令'}
+              </Button>
+            )}
             <Input.TextArea
-              value={text(server.install_command)}
+              value={text(server.install_command ?? '')}
               rows={4}
               readOnly
               // 皮肤里取 --v2b-readonly-bg（见 styles/skins/_shell.scss），legacy 下为原值
@@ -336,11 +413,45 @@ export function V2nodeDrawer({ record, children }: NodeDrawerProps) {
               onChange={(v) => formChange('network_settings', v)}
             />
           )}
-          {child.type === 'tls_settings' && (
+          {child.type === 'tls_settings' && (protocol === 'fcn-v1' || protocol === 'fcn-v2') &&
+            (server.tls_settings as Record<string, unknown> | undefined)?.fcn_trust_mode === 'spki' && (
+            <div>
+              <label>SNI / 证书名称</label>
+              <Input value={text((server.tls_settings as Record<string, unknown> | undefined)?.server_name)}
+                placeholder={text(server.host)}
+                onChange={(e) => setServer((s) => ({ ...s, tls_settings: { ...(s.tls_settings as Record<string, unknown> | undefined), server_name: e.target.value.trim() } }))} />
+              <p>身份由固定公钥验证。此名称需要与证书匹配，但不代表该网站官方身份，也不保证隐蔽性。</p>
+              <label>公钥指纹（保存后生成）</label>
+              <Input readOnly value={text((server.tls_settings as Record<string, unknown> | undefined)?.fcn_spki_sha256)} />
+              <p>证书到期前自动使用同一密钥续签；私钥仅下发给 CatNode，不进入用户订阅。</p>
+              <Checkbox checked={Boolean((server.tls_settings as Record<string, unknown> | undefined)?.fcn_rotate_key)}
+                onChange={(e) => setServer((s) => ({ ...s, tls_settings: { ...(s.tls_settings as Record<string, unknown> | undefined), fcn_rotate_key: e.target.checked } }))}>
+                保存时更换公钥（旧订阅需刷新后才能重连）
+              </Checkbox>
+            </div>
+          )}
+          {child.type === 'tls_settings' && protocol === 'fcn-v3' && (
+            <div>
+              <p>使用节点上的可信 CA 证书。请放行服务端 UDP 端口。</p>
+              {([['server_name', 'TLS SNI'], ['cert_file', '证书链绝对路径'], ['key_file', '私钥绝对路径']] as const).map(([field, label]) => (
+                <div className="form-group" key={field}>
+                  <label>{label}</label>
+                  <Input value={text((server.tls_settings as Record<string, unknown> | undefined)?.[field])}
+                    onChange={(e) => {
+                      const value = e.target.value
+                      setServer((s) => ({ ...s, tls_settings: { ...(s.tls_settings as Record<string, unknown> | undefined), cert_mode: 'file', [field]: value } }))
+                    }} />
+                </div>
+              ))}
+            </div>
+          )}
+          {child.type === 'tls_settings' && protocol !== 'fcn-v3' && !((protocol === 'fcn-v1' || protocol === 'fcn-v2') &&
+            (server.tls_settings as Record<string, unknown> | undefined)?.fcn_trust_mode === 'spki') && (
             <TlsSettings
               settings={server.tls_settings}
               tls={server.tls}
               certApply
+              requireTrustedCertificate={protocol === 'fcn-v1' || protocol === 'fcn-v2' || protocol === 'fcn-v3'}
               onChange={(v) => setServer((s) => ({ ...s, tls_settings: v }))}
             />
           )}

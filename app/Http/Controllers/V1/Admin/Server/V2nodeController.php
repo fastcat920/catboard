@@ -7,6 +7,7 @@ use App\Models\ServerV2node;
 use Illuminate\Http\Request;
 use ParagonIE_Sodium_Compat as SodiumCompat;
 use App\Utils\Helper;
+use App\Services\FCNCertificate;
 
 class V2nodeController extends Controller
 {
@@ -21,7 +22,7 @@ class V2nodeController extends Controller
             'listen_ip' => 'nullable',
             'port' => 'required',
             'server_port' => 'required',
-            'protocol' => 'required|in:shadowsocks,vmess,vless,trojan,tuic,hysteria2,anytls',
+            'protocol' => 'required|in:shadowsocks,vmess,vless,trojan,tuic,hysteria2,anytls,fastcat-v2,fcn-v1,fcn-v2,fcn-v3',
             'tls' => 'required|in:0,1,2',
             'tls_settings' => 'nullable|array',
             'flow' => 'nullable|in:xtls-rprx-vision',
@@ -45,6 +46,91 @@ class V2nodeController extends Controller
             'show' => 'nullable|in:0,1',
             'sort' => 'nullable'
         ]);
+        if ($params['protocol'] === 'fcn-v3') {
+            $request->validate([
+                'host' => 'required|string|max:253',
+                'port' => 'required|integer|min:1|max:65535',
+                'server_port' => 'required|integer|min:1|max:65535',
+                'tls_settings.server_name' => 'nullable|string|max:253',
+                'tls_settings.cert_mode' => 'required|in:file',
+                'tls_settings.cert_file' => 'required|string|starts_with:/',
+                'tls_settings.key_file' => 'required|string|starts_with:/',
+            ]);
+            $params['tls_settings'] = array_intersect_key($params['tls_settings'], array_flip([
+                'server_name', 'cert_mode', 'cert_file', 'key_file'
+            ]));
+        }
+        if (in_array($params['protocol'], ['fcn-v1', 'fcn-v2', 'fcn-v3'], true)) {
+            $request->validate([
+                'tls_settings.fcn_trust_mode' => 'nullable|in:ca,spki',
+                'tls_settings.fcn_rotate_key' => 'nullable|boolean',
+                'tls_settings.server_name' => 'nullable|string|max:253',
+                'host' => 'required|string|max:253',
+                'port' => 'required|integer|min:1|max:65535',
+                'server_port' => 'required|integer|min:1|max:65535',
+            ]);
+            $settings = $params['tls_settings'] ?? [];
+            if (($settings['fcn_trust_mode'] ?? 'ca') === 'spki') {
+                $existing = $request->input('id') ? ServerV2node::find($request->input('id')) : null;
+                $old = $existing ? ($existing->tls_settings ?? []) : [];
+                // Never trust a supplied fingerprint: derive it from the actual managed key.
+                try {
+                    $settings = FCNCertificate::forSave($settings, $old, trim($settings['server_name'] ?? '') ?: $params['host'], (bool) ($settings['fcn_rotate_key'] ?? false));
+                } catch (\InvalidArgumentException $e) {
+                    abort(422, $e->getMessage());
+                }
+                $params['tls_settings'] = $settings;
+            } else {
+                $request->validate([
+                    'host' => 'required|string|max:253',
+                    'port' => 'required|integer|min:1|max:65535',
+                    'server_port' => 'required|integer|min:1|max:65535',
+                    'tls_settings.cert_mode' => 'required|in:file,http,dns,remote',
+                    'tls_settings.cert_file' => 'required_if:tls_settings.cert_mode,file|nullable|string|starts_with:/',
+                    'tls_settings.key_file' => 'required_if:tls_settings.cert_mode,file|nullable|string|starts_with:/',
+                    'tls_settings.tls_cert' => 'required_if:tls_settings.cert_mode,remote|nullable|string',
+                    'tls_settings.tls_key' => 'required_if:tls_settings.cert_mode,remote|nullable|string',
+                ], [
+                    'tls_settings.cert_mode.required' => 'FCN 需要选择可信证书模式。',
+                    'tls_settings.cert_mode.in' => 'CA 验证模式需要可信证书；如需自签证书，请切换为“自签证书 + 固定公钥”。',
+                    'tls_settings.cert_file.required_if' => '请填写已有证书链的绝对路径。',
+                    'tls_settings.key_file.required_if' => '请填写已有私钥的绝对路径。',
+                ]);
+            }
+            $params['tls'] = 1;
+            $params['network'] = 'tcp'; // schema field; FCN uses QUIC over UDP
+            $params['flow'] = null;
+            $params['network_settings'] = null;
+            $params['trusted_x_forwarded_for'] = null;
+            $params['encryption'] = null;
+            $params['encryption_settings'] = null;
+            $params['disable_sni'] = 0;
+            $params['zero_rtt_handshake'] = 0;
+            $params['congestion_control'] = 'bbr';
+            // ECH and custom TLS options are not implemented by the FCN profiles.
+            $params['tls_settings'] = array_intersect_key($params['tls_settings'] ?? [], array_flip([
+                'server_name', 'cert_mode', 'cert_file', 'key_file', 'tls_cert', 'tls_key', 'provider', 'dns_env',
+                'fcn_trust_mode', 'fcn_spki_sha256', 'fcn_cert_expires_at'
+            ]));
+        }
+        if ($params['protocol'] === 'fastcat-v2') {
+            $request->validate([
+                'host' => 'required|string|max:253',
+                'port' => 'required|integer|min:1|max:65535',
+                'server_port' => 'required|integer|min:1|max:65535',
+                'tls_settings.fastcat_endpoint_ipv4' => 'nullable|ipv4',
+                'tls_settings.fastcat_transport_mode' => 'nullable|in:auto,h2,h3',
+                'tls_settings.fastcat_tls_key_exchange' => 'nullable|in:default,x25519,x25519mlkem768',
+            ]);
+            $params['tls'] = 1;
+            $params['network'] = 'tcp';
+            $params['flow'] = null;
+            $params['network_settings'] = null;
+            $params['trusted_x_forwarded_for'] = null;
+            $params['encryption'] = null;
+            $params['encryption_settings'] = null;
+            $params['disable_sni'] = 0;
+        }
         if ($params['protocol'] == 'anytls' && $params['tls'] === 0) {
             $params['tls'] = 1;
         }

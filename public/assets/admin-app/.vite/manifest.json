@@ -578,7 +578,7 @@
     ]
   },
   "index.html": {
-    "file": "assets/index-CZb9nt0d.js",
+    "file": "assets/index-Z_QDgOFN.js",
     "name": "index",
     "src": "index.html",
     "isEntry": true,
@@ -827,7 +827,7 @@
     ]
   },
   "src/pages/config/SystemConfigPage.tsx": {
-    "file": "assets/SystemConfigPage-uwccnadX.js",
+    "file": "assets/SystemConfigPage-pN2GyeMn.js",
     "name": "SystemConfigPage",
     "src": "src/pages/config/SystemConfigPage.tsx",
     "isDynamicEntry": true,
@@ -1018,7 +1018,7 @@
     ]
   },
   "src/pages/notice/NoticePage.tsx": {
-    "file": "assets/NoticePage-_j4Kd6mD.js",
+    "file": "assets/NoticePage-BPvHl2Mh.js",
     "name": "NoticePage",
     "src": "src/pages/notice/NoticePage.tsx",
     "isDynamicEntry": true,
@@ -1173,7 +1173,7 @@
     ]
   },
   "src/pages/server/manage/ServerManagePage.tsx": {
-    "file": "assets/ServerManagePage-JfqTmWOp.js",
+    "file": "assets/ServerManagePage-BFL-UiLg.js",
     "name": "ServerManagePage",
     "src": "src/pages/server/manage/ServerManagePage.tsx",
     "isDynamicEntry": true,

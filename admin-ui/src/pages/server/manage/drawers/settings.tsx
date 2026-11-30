@@ -25,11 +25,12 @@ interface TlsSettingsProps {
   tls: unknown
   /** 显示证书申请相关字段（仅 V2node） */
   certApply?: boolean
+  requireTrustedCertificate?: boolean
   onChange: (settings: Settings) => void
 }
 
 /** 安全性配置（Vless、V2node）：TLS 与 Reality 共用 */
-export function TlsSettings({ settings: initial, tls: tlsProp, certApply: certProp, onChange }: TlsSettingsProps) {
+export function TlsSettings({ settings: initial, tls: tlsProp, certApply: certProp, requireTrustedCertificate = false, onChange }: TlsSettingsProps) {
   const [settings, change] = useSettings(
     initial,
     () => ({
@@ -65,15 +66,20 @@ export function TlsSettings({ settings: initial, tls: tlsProp, certApply: certPr
           <div className="form-group">
             <label>证书模式Cert Mode</label>
             <Select<string>
-              value={(e.cert_mode as string | undefined) ?? 'self'}
+              value={requireTrustedCertificate && !['file', 'http', 'dns', 'remote'].includes(String(e.cert_mode))
+                ? undefined
+                : (e.cert_mode as string | undefined) ?? 'self'}
+              placeholder="选择证书模式"
               style={{ width: '100%' }}
               onChange={(v) => change('cert_mode', v)}
               options={[
-                { value: 'self', label: '自签名' },
-                { value: 'remote', label: '自签名(面板下发)' },
+                ...(requireTrustedCertificate
+                  ? [{ value: 'file', label: '已有可信证书文件' }]
+                  : [{ value: 'self', label: '自签名' }]),
+                { value: 'remote', label: requireTrustedCertificate ? '面板下发可信证书' : '自签名(面板下发)' },
                 { value: 'http', label: 'HTTP申请' },
                 { value: 'dns', label: 'DNS申请' },
-                { value: 'none', label: '无证书(关闭TLS)' },
+                ...(!requireTrustedCertificate ? [{ value: 'none', label: '无证书(关闭TLS)' }] : []),
               ]}
             />
           </div>

@@ -204,12 +204,16 @@ class TicketController extends Controller
             $subject = __('[Commission Withdrawal Request] This ticket is opened by the system');
             $ticket = Ticket::create(['subject' => $subject, 'level' => 2, 'user_id' => $user->id]);
             if (!$ticket) abort(500, __('Failed to open ticket'));
-            $message = sprintf(
-                "%s：%s\r\n%s：%s\r\n%s：%.2f",
-                __('Withdrawal method'), $request->input('withdraw_method'),
-                __('Withdrawal account'), $request->input('withdraw_account'),
-                __('Withdrawal amount'), $amount / 100
-            );
+            $method = $request->input('withdraw_method');
+            $builtinMethods = ['支付宝' => 'withdrawal.method.alipay', 'Alipay' => 'withdrawal.method.alipay',
+                '微信' => 'withdrawal.method.wechat', '微信支付' => 'withdrawal.method.wechat',
+                'USDT' => 'withdrawal.method.usdt', 'Paypal' => 'withdrawal.method.paypal',
+                'PayPal' => 'withdrawal.method.paypal'];
+            $message = __('withdrawal.ticket_message', [
+                'method' => isset($builtinMethods[$method]) ? __($builtinMethods[$method]) : $method,
+                'account' => $request->input('withdraw_account'),
+                'amount' => config('v2board.currency_symbol', '¥') . number_format($amount / 100, 2, '.', ''),
+            ]);
             if (!TicketMessage::create(['user_id' => $user->id, 'ticket_id' => $ticket->id, 'message' => $message])) {
                 abort(500, __('Failed to open ticket'));
             }

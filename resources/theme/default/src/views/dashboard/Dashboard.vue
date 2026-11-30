@@ -264,7 +264,7 @@
             <div class="warning-icon">
               <IconAlertTriangle :size="48" />
             </div>
-            <p class="warning-text">{{ $t(allowNewPeriod ? 'dashboard.trafficExhaustedRenewPeriod' : 'dashboard.trafficExhaustedRenewReset') }}</p>
+            <p class="warning-text">{{ $t('dashboard.trafficExhaustedRenewReset') }}</p>
           </div>
           <div class="modal-footer">
             <button class="cancel-btn" @click="closeRenewPlanModal">{{ $t('common.cancel') }}</button>
@@ -857,7 +857,7 @@ export default {
         showToast(t('dashboard.noPlanToRenew'), 'error', 3000);
         return;
       }
-      if (isTrafficDepleted.value) {
+      if (!allowNewPeriod.value && isTrafficDepleted.value) {
         showRenewPlanModal.value = true;
         return;
       }

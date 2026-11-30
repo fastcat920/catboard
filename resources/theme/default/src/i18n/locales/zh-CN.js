@@ -243,7 +243,6 @@ export default {
     newPeriodSuccess: '新的流量周期已开启',
     newPeriodFailed: '开启新的流量周期失败，请稍后重试',
     trafficExhaustedRenewReset: '续费套餐不会立即重置流量，如需立即使用可以重置流量或更换套餐，确定要续费套餐吗？',
-    trafficExhaustedRenewPeriod: '续费套餐不会立即重置流量，如需立即使用可以提前开启下一流量周期或更换套餐，确定要续费套餐吗？',
     confirmRenewPlan: '确认续费套餐？',
     ticketSupport: '工单支持',
     viewHelp: '查看帮助',

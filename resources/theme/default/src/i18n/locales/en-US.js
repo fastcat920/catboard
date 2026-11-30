@@ -237,7 +237,6 @@ export default {
     newPeriodSuccess: 'The new traffic period has started',
     newPeriodFailed: 'Could not start a new traffic period. Please try again later.',
     trafficExhaustedRenewReset: 'Renewing the plan will not reset traffic immediately. Reset traffic or switch plans to resume service now. Continue renewing?',
-    trafficExhaustedRenewPeriod: 'Renewing the plan will not reset traffic immediately. Start the next traffic period early or switch plans to resume service now. Continue renewing?',
     confirmRenewPlan: 'Renew This Plan?',
     ticketSupport: 'Ticket Support',
     viewHelp: 'View Help',

@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\Cache;
 
 class ServerService
 {
-    private const FCN_NATIVE_BOOTSTRAP_URL = 'https://raw.githubusercontent.com/fastcat920/CatNode/main/bootstrap.sh';
+    private const FCN_NATIVE_BOOTSTRAP_URL = 'https://raw.githubusercontent.com/fastcat920/CatNode/main/deploy/bootstrap.sh';
 
     public function getAvailableVless(User $user): array
     {
@@ -517,7 +517,7 @@ class ServerService
         $panelArgument = $panel === null ? '"$catnode_panel_url"' : escapeshellarg($panel);
         $command = $prompt . sprintf(
             "curl --proto '=https' --proto-redir '=https' -fsSLo catnode-install.sh -- %s && " .
-            'bash catnode-install.sh --native --api-host %s --node-id %d --api-key %s',
+            'bash catnode-install.sh --api-host %s --node-id %d --api-key %s',
             escapeshellarg($bootstrap), $panelArgument, (int) $node['id'], escapeshellarg($apiKey)
         );
         return ['install_command' => $command];

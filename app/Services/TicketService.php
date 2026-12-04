@@ -18,7 +18,7 @@ class TicketService {
             'ticket_id' => $ticket->id,
             'message' => $message
         ]);
-        if ($userId !== $ticket->user_id) {
+        if ((int)$userId !== (int)$ticket->user_id) {
             $ticket->reply_status = 1;
         } else {
             $ticket->reply_status = 0;
@@ -36,7 +36,7 @@ class TicketService {
         $ticket = Ticket::where('id', $ticketId)
             ->first();
         if (!$ticket) {
-            abort(500, '工单不存在');
+            abort(500, __('Ticket does not exist'));
         }
         
         DB::beginTransaction();
@@ -46,7 +46,7 @@ class TicketService {
             'message' => $message
         ]);
         $ticket->status = 0;
-        if ($userId !== $ticket->user_id) {
+        if ((int)$userId !== (int)$ticket->user_id) {
             $ticket->reply_status = 1;
         } else {
             $ticket->reply_status = 0;
@@ -54,7 +54,7 @@ class TicketService {
         $ticket->touch();
         if (!$ticketMessage || !$ticket->save()) {
             DB::rollback();
-            abort(500, '工单回复失败');
+            abort(500, __('Ticket reply failed'));
         }
         DB::commit();
         $this->sendEmailNotify($ticket, $ticketMessage);

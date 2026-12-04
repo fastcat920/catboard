@@ -273,6 +273,12 @@ class ReferralProgramService
         if (!Schema::hasTable('v2_referral_reward')) return;
 
         DB::transaction(function () use ($order, $setting) {
+            $inviter = User::where('id', $order->invite_user_id)->lockForUpdate()->first();
+            if (!$inviter) return;
+            $beforeCount = ReferralReward::where('user_id', $inviter->id)
+                ->where('reward_type', 'effective_invite')->where('status', 'granted')->count();
+            $beforeRevenue = (int)Order::where('invite_user_id', $inviter->id)
+                ->where('status', 3)->where('id', '!=', $order->id)->sum('total_amount');
             // Serialize effective-invite creation for this invited user.
             $invitee = User::where('id', $order->user_id)->lockForUpdate()->first();
             if (!$invitee) return;
@@ -308,13 +314,34 @@ class ReferralProgramService
                 ->count();
             $referralRevenue = (int)Order::where('invite_user_id', $order->invite_user_id)
                 ->where('status', 3)->sum('total_amount');
-            $this->grantLevelRewards($order, $effectiveCount, $referralRevenue, $setting);
+            $this->grantLevelRewards($order, $effectiveCount, $referralRevenue, $setting, $beforeCount, $beforeRevenue);
             $this->upgradeLevel($order->invite_user_id, $effectiveCount, $referralRevenue, $order);
         });
         Cache::forget('admin_referral_dashboard');
     }
 
-    private function grantLevelRewards(Order $order, int $effectiveCount, int $referralRevenue, ReferralSetting $setting): void
+    public function reconcileGrowth(int $userId): void
+    {
+        $setting = $this->setting();
+        if (!$setting || !$setting->enabled || !Schema::hasTable('v2_referral_reward')) return;
+        DB::transaction(function () use ($userId, $setting) {
+            $user = User::where('id', $userId)->lockForUpdate()->first();
+            if (!$user) return;
+            $invites = ReferralReward::where('user_id', $userId)
+                ->where('reward_type', 'effective_invite')->where('status', 'granted');
+            $count = (clone $invites)->count();
+            $reference = (clone $invites)->orderByDesc('id')->first();
+            if (!$reference) return;
+            $order = Order::where('id', $reference->order_id)->whereIn('status', [3, 4])->first();
+            if (!$order || (int)$order->invite_user_id !== $userId) return;
+            $revenue = (int)Order::where('invite_user_id', $userId)->where('status', 3)->sum('total_amount');
+            // Previously achieved, time-limited levels must follow retention
+            // rules rather than being restored from lifetime invite totals.
+            $this->upgradeLevel($userId, $count, $revenue, $order, true);
+        });
+    }
+
+    private function grantLevelRewards(Order $order, int $effectiveCount, int $referralRevenue, ReferralSetting $setting, int $beforeCount, int $beforeRevenue): void
     {
         if (!Schema::hasColumn('v2_referral_milestone', 'referral_level_id')) return;
 
@@ -326,10 +353,16 @@ class ReferralProgramService
             ->where('required_revenue', '<=', $referralRevenue)
             ->orderBy('sort')->orderBy('id')->get();
         $user = User::find($order->invite_user_id);
+        $user = $user ? User::where('id', $user->id)->lockForUpdate()->first() : null;
         foreach ($levels as $level) {
+            // Only reward a threshold crossed by this event. Previously met
+            // thresholds never become retroactive rewards after an update.
+            if ($beforeCount >= (int)$level->required_invites && $beforeRevenue >= (int)$level->required_revenue) continue;
             $reward = $level->reward;
             if (!$reward) continue;
             $eventKey = 'milestone:' . $reward->id . ':' . $order->invite_user_id;
+            // A reversed reward is an intentional reversal, not a missed grant.
+            if (ReferralReward::where('event_key', $eventKey)->exists()) continue;
             $description = '成长等级达标奖励：' . $level->name;
             if (in_array($reward->reward_type, ['balance', 'commission_balance'], true)) {
                 if (!$this->withinMonthlyLimit($order->invite_user_id, $reward->reward_value, $setting)) continue;
@@ -340,7 +373,7 @@ class ReferralProgramService
         }
     }
 
-    private function upgradeLevel(int $userId, int $effectiveCount, int $revenue, Order $order): void
+    private function upgradeLevel(int $userId, int $effectiveCount, int $revenue, Order $order, bool $reconciling = false): void
     {
         $level = ReferralLevel::where('enabled', 1)
             ->where('required_invites', '<=', $effectiveCount)
@@ -349,6 +382,7 @@ class ReferralProgramService
             ->orderBy('id', 'DESC')
             ->first();
         if (!$level) return;
+        if ($reconciling && ReferralReward::where('event_key', 'level:' . $level->id . ':' . $userId)->exists()) return;
         $user = User::find($userId);
         if (!$user || (int)$user->referral_level_id === (int)$level->id) return;
         if ($user->referral_level_id) {

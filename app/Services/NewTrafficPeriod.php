@@ -21,7 +21,9 @@ final class NewTrafficPeriod
         }
 
         $expiry = $now->setTimestamp($expiresAt);
-        $first = self::scheduledBoundary($now, $expiry, $method, $notBefore);
+        // A previous advance only suppresses automatic resets. A manual
+        // advance consumes subscription time again and replaces that hold.
+        $first = self::boundary($now, $expiry, $method);
         $second = self::boundary($first, $expiry, $method);
         // Expiry-based monthly resets stop in the final 25 days.
         if ($expiresAt < $second->getTimestamp()
@@ -30,6 +32,10 @@ final class NewTrafficPeriod
             return $result;
         }
         $deduct = $first->getTimestamp() - $now->getTimestamp();
+        $hold = $now->setTimestamp($second->getTimestamp() - $deduct)->setTime(0, 0);
+        // Automatic resets run at midnight. Skip the consumed original
+        // boundary using the next calendar day, never a one-second sentinel.
+        $holdAt = max($first->modify('+1 day')->getTimestamp(), $hold->getTimestamp());
 
         return [
             'eligible' => true,
@@ -38,7 +44,7 @@ final class NewTrafficPeriod
             'deduct_seconds' => $deduct,
             'current_expires_at' => $expiresAt,
             'new_expires_at' => $expiresAt - $deduct,
-            'hold_until' => max($first->getTimestamp() + 1, $second->getTimestamp() - $deduct),
+            'hold_until' => $holdAt,
         ];
     }
 

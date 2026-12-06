@@ -24,6 +24,23 @@ final class NewTrafficPeriod
         // A previous advance only suppresses automatic resets. A manual
         // advance consumes subscription time again and replaces that hold.
         $first = self::boundary($now, $expiry, $method);
+        if ($method === 1) {
+            $months = ((int)$expiry->format('Y') - (int)$first->format('Y')) * 12
+                + (int)$expiry->format('n') - (int)$first->format('n');
+            $newExpiry = self::shiftMonths($now, $months);
+            if ($months < 1 || $newExpiry < self::shiftMonths($now, 1)) {
+                $result['reason'] = 'NEW_PERIOD_INSUFFICIENT_DURATION';
+                return $result;
+            }
+            return [
+                'eligible' => true, 'reason' => null,
+                'reset_at' => $first->getTimestamp(),
+                'deduct_seconds' => $expiresAt - $newExpiry->getTimestamp(),
+                'current_expires_at' => $expiresAt,
+                'new_expires_at' => $newExpiry->getTimestamp(),
+                'hold_until' => null,
+            ];
+        }
         $second = self::boundary($first, $expiry, $method);
         // Expiry-based monthly resets stop in the final 25 days.
         if ($expiresAt < $second->getTimestamp()
@@ -54,11 +71,18 @@ final class NewTrafficPeriod
         if ($expiresAt <= $now->getTimestamp() || !in_array($method, [0, 1, 3, 4], true)) {
             return null;
         }
-        $next = self::scheduledBoundary($now, $now->setTimestamp($expiresAt), $method, $notBefore)->getTimestamp();
+        $next = self::scheduledBoundary($now, $now->setTimestamp($expiresAt), $method, $method === 1 ? 0 : $notBefore)->getTimestamp();
         if ($next >= $expiresAt || ($method === 1 && $expiresAt - $next <= 25 * 86400)) {
             return null;
         }
         return $next;
+    }
+
+    private static function shiftMonths(DateTimeImmutable $date, int $months): DateTimeImmutable
+    {
+        $base = $date->modify('first day of this month')->modify(sprintf('%+d months', $months));
+        return self::dayInMonth($base, (int)$base->format('Y'), (int)$base->format('n'), (int)$date->format('j'))
+            ->setTime((int)$date->format('H'), (int)$date->format('i'), (int)$date->format('s'));
     }
 
     private static function scheduledBoundary(

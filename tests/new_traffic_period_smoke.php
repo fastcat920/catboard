@@ -20,7 +20,7 @@ check($normal['hold_until'] === (new DateTimeImmutable('2027-02-28', new DateTim
 check(!calculate('2027-02-01', '2027-03-01')['eligible'], 'only the current period cannot be used twice');
 check(!calculate('2027-01-31 12:00:00', '2027-03-01', 0, 89)['eligible'], '89 percent is not eligible');
 check(calculate('2028-01-31 12:00:00', '2028-03-01')['eligible'], 'leap February qualifies');
-check(calculate('2027-02-27 12:00:00', '2027-04-30', 1)['deduct_seconds'] === 12 * 3600, 'end-of-month anchor must clamp to February 28');
+check(calculate('2027-02-27 12:00:00', '2027-04-30', 1)['new_expires_at'] === strtotime('2027-04-27 12:00:00 Asia/Shanghai'), 'monthly advance must reanchor to the operation day');
 check(calculate('2027-02-27 12:00:00', '2028-02-29', 4)['deduct_seconds'] === 12 * 3600, 'February 29 annual anchor must clamp to February 28');
 $held = calculate('2027-02-01 12:00:00', '2027-03-01', 0, 90, $normal['hold_until']);
 check(!$held['eligible'], 'an already advanced period cannot consume its original boundary again');
@@ -37,14 +37,18 @@ check(!calculate('2026-12-06 19:28:00', '2027-02-03 23:25:32', 1, 0, $oldHold)['
 check(!calculate('2026-12-06 19:28:00', '2027-01-03 23:25:32', 1, 100, $oldHold)['eligible'], 'insufficient remaining duration must still be rejected');
 $autoReset = NewTrafficPeriod::nextResetAt(new DateTimeImmutable('2026-12-06 19:28:00', $zone),
     (new DateTimeImmutable('2027-04-03 23:25:32', $zone))->getTimestamp(), 1, $oldHold);
-check($autoReset === (new DateTimeImmutable('2027-02-03', $zone))->getTimestamp(), 'automatic resets must continue honoring the existing hold');
-foreach ([$normal, $again, $shorterFollowingMonth] as $preview) {
+check($autoReset === (new DateTimeImmutable('2027-01-03', $zone))->getTimestamp(), 'monthly expiry resets must ignore obsolete holds');
+foreach ([$normal, $shorterFollowingMonth] as $preview) {
     check((new DateTimeImmutable('@' . $preview['hold_until']))->setTimezone($zone)->format('H:i:s') === '00:00:00', 'protection must always use midnight');
     check($preview['hold_until'] > $preview['reset_at'], 'consumed original boundary must remain protected');
 }
 $evening = calculate('2027-01-04 20:00:00', '2027-06-04 20:00:00', 1);
-check($evening['hold_until'] === (new DateTimeImmutable('2027-02-05', $zone))->getTimestamp(), 'February 4 is the consumed original boundary and must be skipped');
+check($evening['hold_until'] === null, 'monthly expiry advance must clear protection');
 $nearBoundary = calculate('2027-01-03 20:00:00', '2027-06-04 20:00:00', 1);
-$resumed = NewTrafficPeriod::nextResetAt(new DateTimeImmutable('2027-02-03 12:00:00', $zone), $nearBoundary['new_expires_at'], 1, $nearBoundary['hold_until']);
-check($resumed === (new DateTimeImmutable('2027-02-04', $zone))->getTimestamp(), 'unconsumed February boundary must resume normally');
+$resumed = NewTrafficPeriod::nextResetAt(new DateTimeImmutable('2027-02-02 12:00:00', $zone), $nearBoundary['new_expires_at'], 1, (int)$nearBoundary['hold_until']);
+check($resumed === (new DateTimeImmutable('2027-02-03', $zone))->getTimestamp(), 'automatic reset must follow the new expiry day');
+$example = calculate('2026-02-10 15:00:00', '2027-02-03 15:00:00', 1);
+check($example['new_expires_at'] === strtotime('2027-01-10 15:00:00 Asia/Shanghai'), 'first natural-month example differs');
+$repeat = calculate('2026-02-20 15:00:00', '2027-01-10 15:00:00', 1);
+check($repeat['new_expires_at'] === strtotime('2026-12-20 15:00:00 Asia/Shanghai'), 'consecutive natural-month example differs');
 echo "Natural calendar, 90% eligibility, leap dates and early reset hold passed\n";

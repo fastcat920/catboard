@@ -129,7 +129,13 @@ class OrderController extends Controller
         if ($request->input('status') !== null) {
             $model->where('status', $request->input('status'));
         }
-        $order = $model->get();
+        // Opt-in pagination keeps the legacy array response unchanged.
+        $paged = $request->boolean('paginate');
+        $pageSize = max(1, min(100, (int)$request->input('pageSize', 30)));
+        $total = $paged ? (clone $model)->count() : null;
+        $order = $paged
+            ? $model->orderBy('id', 'DESC')->forPage(max(1, (int)$request->input('page', 1)), $pageSize)->get()
+            : $model->get();
         $plan = Plan::get();
         $plan->each(function ($item) use ($request) {
             ContentLocale::localize($item, ['name', 'content'], $request);
@@ -141,8 +147,9 @@ class OrderController extends Controller
                 }
             }
         }
+        $items = $order->makeHidden(['id', 'user_id'])->values();
         return response([
-            'data' => $order->makeHidden(['id', 'user_id'])
+            'data' => $paged ? ['items' => $items, 'total' => $total] : $items
         ]);
     }
 

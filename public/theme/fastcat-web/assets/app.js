@@ -1,4 +1,4 @@
-import {theme,siteLogo} from './theme.js';
+import {theme,siteLogo,siteName} from './theme.js';
 import {richText} from './rich-text.js';
 import {locale,tr} from './locale.js';
 document.documentElement.lang=locale;
@@ -25,8 +25,8 @@ const link=(page,label,cls='btn')=>el('a',{href:'#/'+page,class:cls},label);
 const buttons=(...c)=>box('actions',...c),card=(...c)=>box('card',...c);
 function action(label,run){
   return el('button',{type:'button',onclick:async e=>{
-    const b=e.currentTarget;b.disabled=true;
-    try{await run()}catch(error){modal(tr('操作失败'),error.message)}finally{b.disabled=false}
+    const b=e.currentTarget;b.disabled=true;b.setAttribute('aria-busy','true');
+    try{await run()}catch(error){modal(tr('操作失败'),error.message)}finally{b.disabled=false;b.removeAttribute('aria-busy')}
   }},label);
 }
 const go=page=>{location.hash='/'+page};
@@ -49,9 +49,13 @@ function modal(title,content){
 function summary(s={}){
   const used=Number(s.u||0)+Number(s.d||0),total=Number(s.transfer_enable||0),pct=total?Math.min(100,100*used/total):0;
   const body=card(h(s.plan?.name||tr('暂无套餐')));
-  if(!s.plan){body.append(link('shop',[icon('shopping_cart_outlined'),tr('购买套餐')],'btn primary'));return body}
+  if(!s.plan?.id){body.append(link('shop',[icon('shopping_cart_outlined'),tr('购买套餐')],'btn primary'));return body}
   const nearLimit=total>0&&used>=total-Math.floor(total/10);
   body.dataset.traffic=total>0&&used>=total?'exhausted':nearLimit?'high':'normal';
+  const compact=screen.dataset.page==='account';
+  if(total&&!compact){
+    body.append(box('quota',el('small',{},tr('剩余流量')),el('strong',{},gb(total-used)),el('span',{},'/ '+gb(total))));
+  }
   if(s.expired_at){
     const expiry=new Date(s.expired_at*1000),today=new Date();
     const day=d=>Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/86400000;
@@ -64,7 +68,11 @@ function summary(s={}){
   }
   if(s.reset_day!=null)body.append(p(Number(s.reset_day)===0?tr('今天重置流量'):tr('流量将在 ')+s.reset_day+tr(' 天后重置')));
   const actions=box('actions subscription-actions',link('plan/'+s.plan.id,[icon('refresh'),tr('续费套餐')],'btn primary'));
-  body.append(box('usage',el('progress',{value:pct,max:100,'aria-label':tr('已用流量')}),el('small',{},Number(pct.toFixed(1))+'%')),el('p',{class:'traffic-amount'},tr('已用 ')+gb(used)+tr(' / 总计 ')+gb(total)),actions);
+  body.append(box('usage',el('progress',{value:pct,max:100,'aria-label':tr('已用流量')}),el('small',{},Number(pct.toFixed(1))+'%')),el('p',{class:'traffic-amount'},tr('已用 ')+gb(used)+(compact||!total?tr(' / 总计 ')+gb(total):'')),actions);
+  if(!compact&&total){
+    const quota=body.querySelector('.quota');
+    quota.after(body.querySelector('.usage'),body.querySelector('.traffic-amount'));
+  }
   const active=s.expired_at==null||Number(s.expired_at)*1000>Date.now();
   if(!active||!nearLimit)return body;
   if(Number(s.allow_new_period)!==1){
@@ -122,13 +130,13 @@ function noticeBanner(items){
     const timer=setInterval(()=>{
       if(!panel.isConnected){clearInterval(timer);return}
       if(!document.hidden && !document.querySelector('dialog[open]') && !panel.matches(':hover,:focus-within') && !matchMedia('(prefers-reduced-motion: reduce)').matches)show((index+1)%items.length);
-    },3000);
+    },6500);
   }
   show(0);return panel;
 }
 function landing(){
   const member=Boolean(sessionStorage.getItem('fc.web.auth'));
-  const title=el('h1',{},tr('快猫'));
+  const title=el('h1',{},siteName);
   const description=p('');
   get('guest/comm/config').then(config=>{
     if(config?.app_name)title.textContent=config.app_name;
@@ -137,7 +145,7 @@ function landing(){
   const enter=link(member?'dashboard':'login',member?tr('进入用户中心'):tr('账号登录'),'landing-enter');
   enter.append(el('span',{'aria-hidden':'true'},'→'));
   const artwork=el('div',{class:'landing-art','aria-hidden':'true'},
-    el('div',{class:'landing-emblem'},el('img',{src:new URL('./logo.png',import.meta.url).href,alt:''})));
+    el('div',{class:'landing-emblem'},el('img',{src:brandLogo.src,alt:''})));
   return el('section',{class:'landing-hero'},artwork,box('landing-copy',
     title,description,
     box('landing-links',enter,member?null:link('register',tr('注册账号'),'landing-register'))));
@@ -186,20 +194,51 @@ function home(){
   });
 }
 async function shop(){
+  const subscription=get('user/getSubscribe').catch(()=>null);
   const plans=await get('user/plan/fetch');
+  const options=Object.keys(periods).filter(key=>plans.some(plan=>plan[key]!=null));
+  const tabs=box('period-tabs'),grid=box('grid');
+  const coupon=new URLSearchParams(location.hash.split('?')[1]).get('coupon');
+  function select(key){
+    for(const tab of tabs.children)tab.setAttribute('aria-pressed',String(tab.value===key));
+    for(const tile of grid.children)tile.updatePrice(key);
+  }
+  if(options.length>1)for(const key of ['',...options]){
+    tabs.append(el('button',{type:'button',value:key,onclick:()=>select(key)},periods[key]||tr('全部')));
+  }
   const cards=await Promise.all(plans.map(async v=>{
-    const first=Object.entries(periods).filter(([k])=>v[k]!=null).sort(([a],[b])=>Number(v[a])-Number(v[b]))[0];
-    const specs=[['cloud_outlined',tr('套餐流量'),v.transfer_enable+' GB'],['speed_outlined',tr('速度限制'),v.speed_limit?v.speed_limit+' Mbps':tr('不限速')],['devices_outlined',tr('设备数量'),v.device_limit?v.device_limit+tr(' 台'):tr('无限制')]];
-    const [salePeriod,deal]=Object.entries(v.active_flash_sales||{}).filter(([,sale])=>sale?.final_amount!=null).sort((a,b)=>a[1].final_amount-b[1].final_amount)[0]||[];
-    const chosen=new URLSearchParams(location.hash.split('?')[1]).get('coupon');
-    const buy=link('plan/'+v.id+(chosen?'?coupon='+encodeURIComponent(chosen):''),tr('立即购买'),'btn primary buy');buy.prepend(icon('shopping_cart'));
-    const price=deal?.final_amount??(first?v[first[0]]:null);
-    return box('card shop-plan',h(v.name),deal?box('sale-label',el('strong',{},deal.name||tr('限时活动')),deal.ends_at?el('small',{},date(deal.ends_at)):null):null,
-      price!=null?box('plan-price',el('span',{},'¥'),el('strong',{},money(price).slice(1)),el('small',{},'/ '+(periods[salePeriod]||first?.[1]||''))):null,
-      box('specs',...specs.map(([glyph,label,value])=>el('div',{class:'spec',title:label,'aria-label':label+' '+value},icon(glyph),el('strong',{},value)))),
-      v.content?await richText(v.content,v.name,'plan'):null,first?buy:null);
+    const available=options.filter(k=>v[k]!=null);
+    const specs=[['cloud_outlined',tr('套餐流量'),planTraffic(v)],['speed_outlined',tr('速度限制'),v.speed_limit?v.speed_limit+' Mbps':tr('不限速')],['devices_outlined',tr('设备数量'),v.device_limit?v.device_limit+tr(' 台'):tr('无限制')]];
+    const buy=link('plan/'+v.id,[icon('shopping_cart'),tr('立即购买')],'btn primary buy');
+    const pricing=box('pricing');
+    const tile=box('card shop-plan',box('plan-name',h(v.name)),
+      pricing,box('specs',...specs.map(([glyph,label,value])=>el('div',{class:'spec'},icon(glyph),el('strong',{},value),el('small',{},label)))),
+      v.content?await richText(v.content,v.name,'plan'):null,box('buy-slot',buy));
+    subscription.then(s=>{if(s?.plan&&String(s.plan.id)===String(v.id))tile.querySelector('.plan-name').append(el('small',{},tr('当前套餐')))});
+    const sale=k=>v.active_flash_sales?.[k];
+    const cost=k=>Number(sale(k)?.final_amount??v[k]);
+    const deals=available.filter(k=>sale(k)?.final_amount!=null);
+    const preferred=(deals.length?deals:[...available]).sort((a,b)=>cost(a)-cost(b))[0];
+    tile.updatePrice=selected=>{
+      const key=selected||preferred;
+      tile.hidden=!available.includes(key);
+      if(tile.hidden)return;
+      const params=new URLSearchParams({period:key});
+      if(coupon)params.set('coupon',coupon);
+      buy.href='#/plan/'+v.id+'?'+params;
+      const deal=sale(key),price=cost(key);
+      pricing.replaceChildren(box('plan-price',el('span',{},'¥'),el('strong',{},money(price).slice(1)),el('small',{},'/ '+periods[key])));
+      if(deal?.final_amount!=null)pricing.append(box('sale-label',el('del',{},money(v[key])),el('strong',{},deal.name||tr('限时活动')),deal.ends_at?el('small',{},date(deal.ends_at)):null));
+      const months={quarter_price:3,half_year_price:6,year_price:12,two_year_price:24,three_year_price:36}[key];
+      if(months){
+        const saved=cost('month_price')*months-price;
+        pricing.append(el('small',{},money(Math.round(price/months))+tr(' / 月')+(saved>0?tr(' · 比月付节省 ')+money(saved):'')));
+      }
+    };
+    return tile;
   }));
-  return box('grid',...(cards.length?cards:[p(tr('暂无可购买套餐'))]));
+  grid.append(...cards);select('');
+  return options.length?[tabs,grid]:card(p(tr('暂无可购买套餐')));
 }
 function planTraffic(plan){
   return plan?.transfer_enable==null?'—':Number(plan.transfer_enable)===0?tr('不限流量'):plan.transfer_enable+' GB';
@@ -211,7 +250,8 @@ async function confirmPlan(id){
   if(!plan)throw Error(tr('套餐不存在'));
   const choices=Object.entries(reset?{reset_price:tr('流量重置包')}:periods).filter(([key])=>plan[key]!=null);
   if(!choices.length)return card(h(plan.name),p(tr('暂无可购买周期')));
-  let period=choices[0][0],promotion='auto';
+  const requested=new URLSearchParams(location.hash.split('?')[1]).get('period');
+  let period=choices.find(([key])=>key===requested)?.[0]??choices[0][0],promotion='auto';
   let initialCoupon=new URLSearchParams(location.hash.split('?')[1]).get('coupon');
   const picker=el('fieldset',{class:'period-picker'},el('legend',{},tr('选择计费周期')));
   for(const [key,name] of choices){
@@ -220,9 +260,9 @@ async function confirmPlan(id){
     input.onchange=()=>{period=key;promotion='auto';price()};
     picker.append(el('label',{},input,el('span',{},name),el('strong',{},money(plan.active_flash_sales?.[key]?.final_amount??plan[key]))));
   }
-  const summary=card(),container=box('purchase-stack',
+  const summary=card(),checkout=box('checkout-bar'),container=box('purchase-stack',
     card(box('purchase-plan',box('tileicon',icon('workspace_premium')),box('rowcopy',h(plan.name),p(planTraffic(plan))))),
-    picker,summary);
+    picker,summary,checkout);
   let sequence=0;
   async function price(){
     const current=++sequence,body={plan_id:plan.id,period};
@@ -231,7 +271,9 @@ async function confirmPlan(id){
     }else if(promotion!=='auto'){
       body.promotion_mode=promotion;body.disable_auto_coupon=true;
     }
-    summary.replaceChildren(p(tr('正在获取价格…')));
+    summary.setAttribute('aria-busy','true');
+    checkout.replaceChildren();
+    if(!summary.childElementCount)summary.append(p(tr('正在获取价格…')));
     try{const q=await post('user/order/preview',body);if(current!==sequence)return;
       if(initialCoupon){
         const chosen=initialCoupon;initialCoupon=null;
@@ -247,16 +289,19 @@ async function confirmPlan(id){
       select.value=promotion;select.onchange=()=>{promotion=select.value;price()};
       const offer=q.promotion_exclusive||q.available_coupons?.length?el('label',{},tr('优惠方案'),select):p(tr('当前订单暂无可用优惠券'));
       summary.replaceChildren(offer,...(q.unavailable_coupons||[]).map(v=>p((v.template?.name||tr('优惠券'))+' · '+({period_not_supported:tr('不适用于当前周期'),plan_not_supported:tr('不适用于当前套餐'),first_order_only:tr('限首单使用'),template_disabled:tr('已停用')}[v.unavailable_reason]||tr('不可使用')))),h(tr('订单摘要')),line(tr('套餐原价'),money(q.original_amount)),
-        ...[['surplus_amount',tr('旧套餐抵扣')],['activity_discount',tr('活动优惠')],['coupon_discount',tr('优惠券优惠')],['member_discount',tr('会员优惠')],['balance_amount',tr('余额抵扣')]].filter(([k])=>q[k]>0).map(([k,n])=>line(n,'−'+money(q[k]))),
+        ...[['surplus_amount',tr('旧套餐抵扣')],['activity_discount',tr('活动优惠')],['coupon_discount',tr('优惠券优惠')],['member_discount',tr('会员优惠')],['balance_amount',tr('余额抵扣')]].filter(([k])=>q[k]>0).map(([k,n])=>box('line saving',el('small',{},n),el('strong',{},'−'+money(q[k])))),
         ...(q.refund_amount>0?[line(tr('退回余额'),'+'+money(q.refund_amount))]:[]),
-        line(tr('还需支付'),money(q.payable_amount)),p(tr('最终金额以订单为准，创建后可在订单记录继续支付。')),
-        buttons(action(tr('提交订单'),async()=>{
-          if(await ask(tr('确认创建订单？')+' '+plan.name+' · '+(periods[period]||tr('流量重置包'))+' · '+money(q.payable_amount)))
-            go('order/'+encodeURIComponent(await post('user/order/save',body)));
+        box('line bill-total',el('strong',{},tr('还需支付')),el('strong',{},money(q.payable_amount))),p(tr('最终金额以订单为准，创建后可在订单记录继续支付。')));
+      checkout.replaceChildren(buttons(action(tr('提交订单')+' · '+money(q.payable_amount),async()=>{
+          if(container.isConnected&&current===sequence&&await ask(tr('确认创建订单？')+' '+plan.name+' · '+(periods[period]||tr('流量重置包'))+' · '+money(q.payable_amount))&&current===sequence&&container.isConnected){
+            container.inert=true;
+            try{go('order/'+encodeURIComponent(await post('user/order/save',body)))}finally{container.inert=false}
+          }
         })));
     }catch(e){if(current===sequence)summary.replaceChildren(p(e.message),action(tr('重新试算'),price))}
+    finally{if(current===sequence)summary.removeAttribute('aria-busy')}
   }
-  await price();return container;
+  void price();return container;
 }
 const states=[tr('待支付'),tr('处理中'),tr('已取消'),tr('已完成'),tr('已折抵')];
 const batchSize=10;
@@ -340,7 +385,7 @@ async function order(no){
   const deductions=deposit?[[tr('优惠'),discount],[tr('佣金抵扣'),credit]]:[
     [tr('活动优惠'),o.flash_sale_discount_amount],[tr('旧套餐抵扣'),credit],[tr('优惠券优惠'),o.coupon_discount_amount],
     [tr('会员优惠'),discount-Number(o.flash_sale_discount_amount||0)-Number(o.coupon_discount_amount||0)]];
-  for(const [label,cents] of [...deductions,[tr('余额抵扣'),balance]])if(cents>0)bill.append(line(label,'−'+money(cents)));
+  for(const [label,cents] of [...deductions,[tr('余额抵扣'),balance]])if(cents>0)bill.append(box('line saving',el('small',{},label),el('strong',{},'−'+money(cents))));
   if(o.refund_amount>0)bill.append(line(tr('退回余额'),'+'+money(o.refund_amount)));
   const feeRow=line(tr('手续费'),''),payable=line(tr(status===0?'还需支付':status===2?'应付金额':'实际支付'),'');
   payable.classList.add('bill-total');bill.append(feeRow,payable);
@@ -350,7 +395,7 @@ async function order(no){
   showTotal(Number(o.handling_amount||0));
   const descriptions=['请选择支付方式并完成支付。','支付已确认，正在开通服务。','订单已取消，无需支付。','订单已完成。','订单金额已折抵到新订单。'];
   const state=el('div',{class:'order-state detail-state','data-status':status},icon(status===2?'cancel_outlined':status===3||status===4?'check_circle':'schedule'),el('strong',{},states[status]||'—'));
-  const view=box('order-details',product,bill,card(h(tr('订单状态')),state,p(tr(descriptions[status]||'—'))));
+  const view=box('order-details',card(h(tr('订单状态')),state,p(tr(descriptions[status]||'—'))),product,bill);
   if(deposit)view.append(link('wallet',tr('返回钱包')));
   if(status===0){
     const free=total===0,methods=free?[]:await get('user/order/getPaymentMethod');
@@ -399,6 +444,7 @@ function growthCard(prog,rate){
   const benefit=(label,value)=>el('small',{},label+' ',el('strong',{},value+'%'));
   const level=box('card invite-level',box('invite-level-head',box('sectiontitle',icon('workspace_premium_outlined'),h(name(prog.level))),
     box('invite-benefits',benefit(tr('佣金比例'),prog.commission_rate??rate),benefit(tr('套餐优惠'),prog.level?.member_discount||0))));
+  level.dataset.tier=Math.min(3,Math.max(0,Number(prog.level?.sort)||0));
   const next=prog.next_level;
   if(!next)return level;
   const invites=Number(prog.effective_invites)||0,revenue=Number(prog.referral_revenue)||0;
@@ -528,7 +574,11 @@ async function tickets(id){
 }
 async function account(){
   const [u,s]=await Promise.all([get('user/info'),get('user/getSubscribe')]);
-  return [card(rowLink('profile',tr('账户信息'),'person_outline',u.email)),summary(s),el('small',{class:'sectionlabel'},tr('我的服务')),card(rowLink('orders',tr('订单记录'),'receipt_long_outlined'),rowLink('devices',tr('设备管理'),'devices_outlined'),rowLink('traffic',tr('流量明细'),'data_usage_outlined'),el('a',{class:'menurow',href:'#/wallet'},box('tileicon',icon('account_balance_wallet_outlined')),box('rowcopy',el('strong',{},tr('钱包余额'))),el('small',{},money(u.balance)),icon('chevron_right')),rowLink('docs',tr('文档中心'),'menu_book_outlined'),rowLink('gift',tr('礼品卡兑换'),'card_giftcard_outlined'))];
+  const deviceLink=rowLink('devices',tr('设备管理'),'devices_outlined');
+  deviceOverview().then(data=>{
+    if(data?.active_count!=null)deviceLink.lastElementChild.before(el('small',{},String(data.active_count)+(data.limit_known?' / '+(data.device_limit??tr('不限')):'')));
+  }).catch(()=>{});
+  return [card(rowLink('profile',tr('账户信息'),'person_outline',u.email)),summary(s),el('small',{class:'sectionlabel'},tr('我的服务')),card(rowLink('orders',tr('订单记录'),'receipt_long_outlined'),deviceLink,rowLink('traffic',tr('流量明细'),'data_usage_outlined'),el('a',{class:'menurow',href:'#/wallet'},box('tileicon',icon('account_balance_wallet_outlined')),box('rowcopy',el('strong',{},tr('钱包余额'))),el('small',{},money(u.balance)),icon('chevron_right')),rowLink('docs',tr('文档中心'),'menu_book_outlined'),rowLink('gift',tr('礼品卡兑换'),'card_giftcard_outlined'))];
 }
 async function paged(path,draw,empty){
   const panel=card();
@@ -552,7 +602,7 @@ async function profile(){
   function logout(){clearSession();go('login')}
   function showEditor(editor){
     const dialog=el('dialog',{class:'mine-editor'},editor,action(tr('关闭'),()=>dialog.close()));
-    dialog.onclose=()=>{window.removeEventListener('message',ready);dialog.remove()};document.body.append(dialog);dialog.showModal();
+    dialog.onclose=()=>{clearTimeout(timer);window.removeEventListener('message',ready);dialog.remove()};document.body.append(dialog);dialog.showModal();
   }
   const password=action(tr('修改密码'),()=>showEditor(form(tr('修改密码'),
     [['old_password',tr('当前密码'),'password'],['new_password',tr('新密码'),'password'],['repeat',tr('确认新密码'),'password']],tr('保存密码'),async v=>{
@@ -591,14 +641,57 @@ async function profile(){
 async function docs(id){
   if(id){const v=await get('user/knowledge/fetch',{id});return card(h(v.title),await richText(v.body,v.title,'document'))}
   const groups=await get('user/knowledge/fetch');
-  return Object.keys(groups||{}).length?Object.entries(groups).map(([group,rows])=>el('details',{class:'card doc-group',open:''},el('summary',{},icon('folder_outlined'),el('strong',{},group),icon('chevron_right')),...rows.map(v=>rowLink('article/'+v.id,v.title,'article_outlined')))):card(p(tr('暂无文档')));
+  if(!Object.keys(groups||{}).length)return card(p(tr('暂无文档')));
+  const search=el('input',{type:'search',placeholder:tr('搜索文档'),'aria-label':tr('搜索文档')});
+  const list=box('doc-list');
+  function filter(){
+    const query=search.value.trim().toLowerCase();
+    list.replaceChildren();
+    for(const [group,rows] of Object.entries(groups)){
+      const matches=rows.filter(v=>(group+' '+v.title).toLowerCase().includes(query));
+      if(matches.length)list.append(el('details',{class:'card doc-group',open:''},
+        el('summary',{},icon('folder_outlined'),el('strong',{},group),icon('chevron_right')),
+        ...matches.map(v=>rowLink('article/'+v.id,v.title,'article_outlined'))));
+    }
+    if(!list.childElementCount)list.append(p(tr('没有匹配的文档')));
+  }
+  search.oninput=filter;filter();return [search,list];
+}
+function trafficChart(rows){
+  const daily=new Map();
+  for(const row of rows){
+    const key=date(row.record_at);
+    daily.set(key,(daily.get(key)||0)+Number(row.u)+Number(row.d));
+  }
+  const chart=box('traffic-chart'),readout=el('small',{'aria-live':'polite'});
+  const ranges=box('period-tabs');
+  function draw(days){
+    for(const button of ranges.children)button.setAttribute('aria-pressed',String(+button.value===days));
+    const data=Array.from({length:days},(_,i)=>{
+      const day=new Date();day.setDate(day.getDate()+i-days+1);
+      const key=date(day.getTime()/1000);
+      return {key,value:daily.get(key)||0};
+    });
+    const peak=Math.max(1,...data.map(d=>d.value));
+    chart.replaceChildren();
+    for(const {key,value} of data){
+      const label=key+' · '+gb(value);
+      const bar=el('button',{type:'button',title:label,'aria-label':label},el('span'));
+      bar.firstChild.style.height=(value/peak*100)+'%';
+      bar.onclick=bar.onfocus=()=>{readout.textContent=label};
+      chart.append(bar);
+    }
+    readout.textContent=data[0].key+' – '+data.at(-1).key+' · '+gb(data.reduce((n,d)=>n+d.value,0));
+  }
+  for(const days of [7,30])ranges.append(el('button',{type:'button',value:days,onclick:()=>draw(days)},tr(days===7?'近 7 天':'近 30 天')));
+  draw(7);return card(ranges,chart,readout);
 }
 async function traffic(){
   const rows=await get('user/stat/getTrafficLog');
   const total=key=>rows.reduce((sum,row)=>sum+Number(row[key]||0),0);
   const stat=(label,glyph,value)=>box('spec',el('small',{},icon(glyph),label),el('strong',{},gb(value)));
   return [card(h(tr('近 30 天')),box('specs',stat(tr('上传'),'upload_outlined',total('u')),stat(tr('下载'),'download_outlined',total('d')),stat(tr('总计'),'data_usage_outlined',total('u')+total('d')))),
-    await scrollingList(page=>localBatch(rows,page),v=>card(h(date(v.record_at)),box('specs',stat(tr('上传'),'upload_outlined',v.u),stat(tr('下载'),'download_outlined',v.d),stat(tr('总计'),'data_usage_outlined',Number(v.u)+Number(v.d)))),card(p(tr('暂无流量记录'))))];
+    rows.length?trafficChart(rows):null,await scrollingList(page=>localBatch(rows,page),v=>card(h(date(v.record_at)),box('specs',stat(tr('上传'),'upload_outlined',v.u),stat(tr('下载'),'download_outlined',v.d),stat(tr('总计'),'data_usage_outlined',Number(v.u)+Number(v.d)))),card(p(tr('暂无流量记录'))))];
 }
 async function coupons(){
   const rows=await get('user/coupon/wallet');
@@ -625,7 +718,7 @@ async function coupons(){
     let entry=null;
     if(v.status==='available')entry=link('shop?coupon='+encodeURIComponent(v.id),tr('去使用'),'btn primary');
     if(v.status==='locked'&&v.locked_trade_no)entry=link('order/'+encodeURIComponent(v.locked_trade_no),tr('查看关联订单'),'btn primary');
-    return box('coupon-ticket',panel,details,entry);
+    return box(groups.inactive.includes(v.status)||v.status==='used'?'coupon-ticket inactive':'coupon-ticket',panel,details,entry);
   }
   function select(group){
     for(const button of filters.children)button.setAttribute('aria-pressed',String(button.value===group));
@@ -668,7 +761,7 @@ async function wallet(){
   async function loadHistory(){
     if(loading)return;
     loading=true;history.replaceChildren(p(tr('正在加载…')));
-    try{history.replaceChildren(await paged('user/balance/records',v=>line(v.description||tr('余额变动'),money(v.amount)+' · '+date(v.created_at)),tr('暂无记录')))}
+    try{history.replaceChildren(await paged('user/balance/records',v=>box('line',box('rowcopy',el('strong',{},v.description||tr('余额变动')),p(date(v.created_at))),el('strong',{class:Number(v.amount)>0?'income':'expense'},(Number(v.amount)>0?'+':'')+money(v.amount))),tr('暂无记录')))}
     catch(e){history.replaceChildren(p(e.message),action(tr('重试'),loadHistory))}
     finally{loading=false}
   }
@@ -704,7 +797,7 @@ async function devices(){
   let data;
   try{data=await deviceOverview()}catch(e){
     if(e.status!==404&&e.status!==503)throw e;
-    return card(h(tr('设备管理')),p(tr('设备服务暂不可用，请确认面板已接入设备网关。')),action(tr('重试'),render));
+    return card(h(tr('设备管理')),p(tr('暂时无法获取设备列表，请稍后重试。')),action(tr('重试'),render));
   }
   const active=data.devices.filter(d=>d.status==='active');
   const history=data.devices.filter(d=>d.status==='revoked');
@@ -737,7 +830,7 @@ async function devices(){
   function deviceCard(d){
     const bound=d.status==='active';
     const status=bound?(deviceOnline(d)?tr('在线'):tr('离线')):tr('已移除');
-    const body=card(box('device-heading',h(d.device_name||tr('未知设备')),el('small',{class:'device-state'},status)),
+    const body=card(box('device-heading',icon('devices_outlined'),h(d.device_name||tr('未知设备')),el('small',{class:'device-state','data-online':bound&&deviceOnline(d)},status)),
       line(tr('平台'),[d.platform,d.os_version].filter(Boolean).join(' · ')),line(tr('客户端版本'),d.app_version||'—'),
       line(tr('设备 ID'),d.id),d.last_ip_region?line(tr('地区'),d.last_ip_region):null,line(tr('最后在线'),deviceTime(d.last_seen_at)));
     if(bound)body.append(action(tr('移除'),async()=>{
@@ -858,11 +951,16 @@ async function openSupport(){
     if(visitor.email)target.hash=new URLSearchParams({email:visitor.email,autoStart:'1'}).toString();
     if(popup)popup.location.replace(target.href);else window.open(target.href,'_blank','noopener,noreferrer');return;
   }
-  const frame=el('iframe',{src:url.href,title:tr('在线客服'),referrerpolicy:'origin'});
-  const dialog=el('dialog',{id:'support-dialog','aria-label':tr('在线客服')},box('support-header',h(tr('在线客服')),action(tr('关闭'),()=>dialog.close())),frame);
+  const frame=el('iframe',{title:tr('在线客服'),referrerpolicy:'origin'});
+  const dialog=el('dialog',{id:'support-dialog','aria-label':tr('在线客服')},box('support-header',h(tr('在线客服')),el('button',{type:'button','aria-label':tr('关闭'),onclick:()=>dialog.close()},'×')),box('support-loading',tr('正在加载…')),frame);
   const sync=()=>frame.contentWindow?.postMessage({type:'fastcat:appearance',opened:true,visitor,language:locale,theme:document.documentElement.dataset.mode},url.origin);
   const ready=event=>{if(event.source===frame.contentWindow&&event.origin===url.origin&&event.data?.type==='fastcat:ready')sync()};
-  window.addEventListener('message',ready);frame.onload=sync;
+  window.addEventListener('message',ready);const loading=dialog.querySelector('.support-loading');
+  const timer=setTimeout(()=>{
+    loading.replaceChildren(p(tr('客服连接超时')),action(tr('重试'),()=>{dialog.close();return openSupport()}));
+  },12000);
+  frame.onload=()=>{clearTimeout(timer);loading.remove();sync()};
+  frame.src=url.href;
   dialog.onclose=()=>{window.removeEventListener('message',ready);dialog.remove()};document.body.append(dialog);dialog.showModal();
 }
 let captchaScript;
@@ -876,7 +974,7 @@ async function auth(page){
   const title=login?(cfg.app_name||tr('快猫')):register?tr('创建账号'):tr('找回密码');
   const back=link(login?'index':'login','','auth-back');
   back.setAttribute('aria-label',tr('返回'));back.append(icon('arrow_back'));
-  shell.append(back,box('auth-heading',login?el('img',{src:new URL('./logo.png',import.meta.url).href,alt:'',width:64,height:64}):null,el('h1',{},title),intro),f);
+  shell.append(back,box('auth-heading',login?el('img',{src:brandLogo.src,alt:'',width:64,height:64}):null,el('h1',{},title),intro),f);
   const error=el('p',{class:'auth-error',role:'alert'}),notice=el('p',{class:'auth-notice',role:'status'});
   const submit=el('button',{type:'submit',class:'primary auth-submit'},pages[page]);
   if(login&&supportURL()){
@@ -924,7 +1022,7 @@ async function auth(page){
       }
     }catch{localStorage.removeItem('fc.web.remembered-login')}
     remember.onchange=()=>{if(!remember.checked)localStorage.removeItem('fc.web.remembered-login')};
-    f.append(el('label',{class:'terms remember-login',for:'remember-login'},remember,tr('记住密码')));
+    f.append(box('auth-options',el('label',{class:'terms remember-login',for:'remember-login'},remember,tr('记住密码')),link('forget',tr('找回密码'),'')));
   }
   let repeat;
   if(!login){password.minLength=8;repeat=field('repeat',tr('确认密码'),'lock_outline','password','new-password')}
@@ -989,7 +1087,7 @@ async function auth(page){
   f.onsubmit=async e=>{
     e.preventDefault();if(submit.disabled)return;
     if(forgot&&!resetting){await sendCode();return}
-    error.textContent='';notice.textContent='';submit.disabled=true;
+    error.textContent='';notice.textContent='';submit.disabled=true;submit.setAttribute('aria-busy','true');
     try{
       if(repeat&&password.value!==repeat.value){repeat.focus();throw Error(tr('请确认两次新密码一致且至少 8 位'))}
       const data={email:address(),password:password.value};
@@ -1001,9 +1099,9 @@ async function auth(page){
         else localStorage.removeItem('fc.web.remembered-login');
       }
       if(result?.auth_data){sessionStorage.removeItem('fc.support.login');sessionStorage.setItem('fc.web.auth',result.auth_data);go('dashboard')}else go('login');
-    }catch(e){error.textContent=e.message}finally{submit.disabled=false;if(widget!=null)window.grecaptcha.reset(widget)}
+    }catch(e){error.textContent=e.message}finally{submit.disabled=false;submit.removeAttribute('aria-busy');if(widget!=null)window.grecaptcha.reset(widget)}
   };
-  shell.append(box('auth-footer',...(login?[link('register',tr('注册账号'),''),link('forget',tr('找回密码'),'')]:
+  shell.append(box('auth-footer',...(login?[link('register',tr('注册账号'),'')]:
     [el('span',{},tr(register?'已有账号？':'想起密码了？')),link('login',tr('返回登录'),'')])));
   return shell;
 }
@@ -1026,12 +1124,13 @@ async function render(){
   document.querySelector('dialog.mine-editor')?.close();
   document.body.classList.toggle('landing-page',page==='index');
   document.body.classList.toggle('auth-page',guest);
+  if(screen.dataset.page!==page)window.scrollTo(0,0);
   screen.dataset.page=page;
   heading.replaceChildren(...(guest||roots.includes(page)?[]:[action(tr('返回'),()=>{if(history.state?.fcNav)history.back();else go(['ticket','newticket'].includes(page)?'tickets':parentPage(page))})]),page==='account'?tr('个人中心'):pages[page]);
   const tool=document.querySelector('#page-action');tool.hidden=guest||!roots.includes(page);tool.replaceChildren(icon(page==='account'?'headset_mic_outlined':'refresh'),page==='account'?tr('客服'):'');tool.setAttribute('aria-label',page==='account'?tr('客服'):tr('刷新'));tool.onclick=page==='account'?openSupport:()=>{invalidate();return render()};if(page==='account'&&!supportURL())tool.hidden=true;
-  document.title=pages[page]+' · FastCat';
+  document.title=pages[page]+' · '+siteName;
   document.querySelector('#guest-support')?.remove();
-  if((guest||page==='index')&&!sessionStorage.getItem('fc.web.auth')&&Number(theme.customer_service_enabled)&&Number(theme.customer_service_guest_visible)&&supportURL()){
+  if(page!=='login'&&(guest||page==='index')&&!sessionStorage.getItem('fc.web.auth')&&Number(theme.customer_service_enabled)&&Number(theme.customer_service_guest_visible)&&supportURL()){
     const support=action(tr('客服'),openSupport);support.id='guest-support';document.querySelector('#preferences').prepend(support);
   }
   document.querySelector('#shop-coupons')?.remove();
@@ -1044,7 +1143,7 @@ async function render(){
   const view=JSON.stringify([location.hash,sessionStorage.getItem('fc.web.auth'),locale]);
   const retained=renderedView===view;
   screen.querySelector(':scope > .load-error')?.remove();
-  if(!retained){renderedView='';screen.replaceChildren(p(tr('正在加载…')))}
+  if(!retained){renderedView='';screen.replaceChildren(box('skeleton',p(tr('正在加载…'))))}
   try{const content=guest?await auth(page):await routes[page](decodeURIComponent(id||''));
     if(revision===current){screen.replaceChildren(...[content].flat().filter(Boolean));renderedView=view}
   }catch(e){
@@ -1059,7 +1158,19 @@ function appearance(){
   const mode=preference(),dark=mode==='system'?system.matches:mode==='dark';
   if(/^#[0-9a-f]{6}$/i.test(theme.primary_color)){
     const root=document.documentElement.style;
-    root.setProperty('--primary',dark?'color-mix(in srgb,'+theme.primary_color+' 52%,white)':theme.primary_color);
+    const rgb=theme.primary_color.slice(1).match(/../g).map(x=>parseInt(x,16));
+    const luminance=values=>values.reduce((sum,n,i)=>{
+      const c=n/255;
+      return sum+[.2126,.7152,.0722][i]*(c<=.04045?c/12.92:((c+.055)/1.055)**2.4);
+    },0);
+    const tone=dark?rgb.map(n=>n*.52+255*.48):rgb;
+    root.setProperty('--on-brand',luminance(tone)>.179?'#000':'#fff');
+    root.setProperty('--brand','rgb('+tone.join(',')+')');
+    const background=luminance(dark?[29,32,40]:[246,248,252]);
+    while((Math.max(background,luminance(tone))+.05)/(Math.min(background,luminance(tone))+.05)<4.5){
+      tone.forEach((n,i)=>tone[i]=dark?n*.9+25.5:n*.9);
+    }
+    root.setProperty('--primary','rgb('+tone.join(',')+')');
     root.setProperty('--soft','color-mix(in srgb,var(--primary) 12%,var(--surface))');
   }
   document.documentElement.dataset.mode=dark?'dark':'light';
@@ -1068,6 +1179,7 @@ function appearance(){
   if(glyph)glyph.replaceWith(icon(mode==='system'?'brightness_6_outlined':dark?'dark_mode_outlined':'light_mode_outlined'));
 }
 const brandLogo=document.querySelector('.site-brand img');
+document.querySelector('.site-brand span').textContent=siteName;
 if(Number(theme.show_logo)===0)brandLogo.remove();
 else if(siteLogo&&webUrl(siteLogo))brandLogo.src=siteLogo;
 if(theme.custom_html){

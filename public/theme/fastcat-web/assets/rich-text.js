@@ -5,6 +5,7 @@ const baseStyle=`
 :root{color-scheme:light;--ink:#191c21;--muted:#656977;--code:#f4f4f4;--line:#ddd;--link:#2a4d94}
 :root.dark-theme{color-scheme:dark;--ink:#e5eafa;--muted:#aab8cd;--code:#2d3038;--line:#454956;--link:#b0c6ff}
 *{box-sizing:border-box}html,body{margin:0}body{display:flow-root;color:var(--ink);font:15px/1.7 system-ui,sans-serif;overflow-wrap:anywhere}
+body.document{max-width:72ch;margin-inline:auto;line-height:1.85}body.document img{border-radius:12px}body.document li+li{margin-top:6px}
 body.plan{font-size:14px;line-height:1.5;color:var(--muted);padding:0 4px}body.plan :is(b,strong){font-weight:500}body.plan.markdown>p{text-align:center}
 body.plan>:is(ul,ol),body.plan .v2board-plan-features{width:fit-content;max-width:100%;margin-inline:auto;text-align:left}
 p{margin:8px 0}h1,h2,h3,h4,h5,h6{line-height:1.35;margin:20px 0 8px}ul,ol{padding-inline-start:24px}li>p{margin:4px 0}

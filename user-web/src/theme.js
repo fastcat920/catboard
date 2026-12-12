@@ -1,5 +1,7 @@
-// Read public branding before modules create translated labels.
-const config=await fetch('/api/v1/guest/comm/config',{signal:AbortSignal.timeout(5000)})
-  .then(response=>response.ok?response.json():null).catch(()=>null);
-export const theme=config?.data?.web_theme||{};
-export const siteLogo=config?.data?.logo;
+import {get} from './api.js';
+
+// Reuse the public settings request for the landing page and authentication.
+const config=await get('guest/comm/config').catch(()=>null);
+export const theme=config?.web_theme||{};
+export const siteLogo=config?.logo;
+export const siteName=config?.app_name||'快猫';

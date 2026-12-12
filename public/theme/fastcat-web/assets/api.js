@@ -37,9 +37,9 @@ async function fetchData(path,{method,body,query,token,language}){
   const url=new URL('/api/v1/'+path,location.origin);
   if(query) url.search=new URLSearchParams(query);
   const headers={Accept:'application/json','X-Locale':language};
-  if(token) headers.Authorization=token;
+  if(token&&path!=='guest/comm/config') headers.Authorization=token;
   if(body) headers['Content-Type']='application/json';
-  const response=await fetch(url,{method,headers,body:body&&JSON.stringify(body)});
+  const response=await fetch(url,{method,headers,signal:path==='guest/comm/config'?AbortSignal.timeout(5000):undefined,body:body&&JSON.stringify(body)});
   const result=await response.json().catch(()=>({}));
   if(token===(sessionStorage.getItem('fc.web.auth')||'')&&(response.status===401||response.status===403&&result.message==='Unauthenticated.')){
     clearSession();location.hash='/login';

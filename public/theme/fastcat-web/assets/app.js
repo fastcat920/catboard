@@ -1136,6 +1136,35 @@ const brandLogo=document.querySelector('.site-brand img');
 document.querySelector('.site-brand span').textContent=siteName;
 if(Number(theme.show_logo)===0)brandLogo.remove();
 else if(siteLogo&&webUrl(siteLogo))brandLogo.src=siteLogo;
+function chatProfile(user,sub){
+  const profile={};
+  const numeric=value=>(typeof value==='number'||typeof value==='string'&&value.trim()!=='')&&Number.isFinite(Number(value));
+  const ua=navigator.userAgent;
+  const os=/iPad|iPhone|iPod/.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1)?'iOS':
+    /Android/.test(ua)?'Android':/Windows/.test(ua)?'Windows':/Macintosh/.test(ua)?'macOS':
+    /CrOS/.test(ua)?'ChromeOS':/Linux/.test(ua)?'Linux':undefined;
+  // Explicit allowlist: never forward credentials or the subscription URL.
+  const fields={
+    os,client_version:user.client_version,plan_name:sub?.plan?.name,
+    user_ip:user.user_ip??user.ip,user_ip_region:user.user_ip_region??user.ip_region,
+    user_ip_isp:user.user_ip_isp??user.ip_isp
+  };
+  for(const [key,value] of Object.entries(fields)){
+    if(typeof value==='string'&&value.trim())profile[key]=value.trim();
+  }
+  const expiry=sub?.expired_at??user.expired_at;
+  if(numeric(expiry)&&expiry>0){
+    const time=new Date(Number(expiry)*1000);
+    if(Number.isFinite(time.getTime()))profile.plan_expired_at=time.toISOString();
+  }
+  if(numeric(sub?.u)&&numeric(sub?.d))profile.traffic_used=gb(Number(sub.u)+Number(sub.d));
+  const total=sub?.transfer_enable??user.transfer_enable;
+  if(numeric(total))profile.traffic_total=gb(total);
+  if(numeric(sub?.reset_day)&&sub.reset_day>=0)profile.traffic_reset_days_left=Number(sub.reset_day);
+  if(numeric(user.balance))profile.wallet_balance=money(user.balance);
+  if(numeric(user.commission_balance))profile.commission_balance=money(user.commission_balance);
+  return profile;
+}
 // The embed script forwards data-visitor on every appearance update.
 function bindChatVisitor(script,frame,url){
   const launcher=frame.getRootNode().querySelector('button[aria-expanded]');
@@ -1147,15 +1176,19 @@ function bindChatVisitor(script,frame,url){
   let ready=false,generation=0;
   async function identify(){
     const token=sessionStorage.getItem('fc.web.auth');
-    if(!ready||!opened()||!token||script.dataset.email)return;
+    if(!ready||!opened()||!token)return;
     const current=generation;
     try{
-      const user=await get('user/info');
+      const [user,sub]=await Promise.all([
+        get('user/info'),get('user/getSubscribe').catch(()=>null)
+      ]);
       if(current!==generation||!opened()||token!==sessionStorage.getItem('fc.web.auth'))return;
       const address=user?.email?.trim();
       if(!address)return;
-      script.dataset.email=address;
-      script.dataset.visitor=JSON.stringify({...visitor,autoStart:true});
+      const profile={...visitor.profile,...chatProfile(user,sub)};
+      const payload=JSON.stringify({...visitor,profile,autoStart:true});
+      if(script.dataset.email!==address)script.dataset.email=address;
+      if(script.dataset.visitor!==payload)script.dataset.visitor=payload;
     }catch(error){
       if(!error.sessionExpired&&current===generation&&opened())modal(tr('操作失败'),error.message);
     }
@@ -1176,7 +1209,12 @@ function bindChatVisitor(script,frame,url){
     frame.src=url.href;
   }
   frame.addEventListener('load',()=>{ready=true;identify()});
-  new MutationObserver(identify).observe(launcher,{attributes:true,attributeFilter:['aria-expanded']});
+  let wasOpen=opened();
+  new MutationObserver(()=>{
+    const isOpen=opened();
+    if(isOpen&&!wasOpen)identify();
+    wasOpen=isOpen;
+  }).observe(launcher,{attributes:true,attributeFilter:['aria-expanded']});
   window.addEventListener('fc:session',reset);
   reset();
 }

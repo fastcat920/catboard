@@ -383,10 +383,8 @@ list-continuation { display:block; text-align:center; padding:8px 0; }
 .order-state[data-status="4"] {--state-color:var(--order-credited)}
 .detail-state {width:fit-content;margin-block:10px}
 
-#support-dialog {width:min(500px,94vw);padding:12px}
-#support-dialog iframe {display:block;width:100%;height:min(640px,72dvh);border:0}
-
-#support-dialog {box-sizing:border-box;max-height:calc(100dvh - 32px);overflow:hidden;border-radius:20px}
+#support-dialog {box-sizing:border-box;width:min(500px,94vw);height:min(720px,calc(100dvh - 32px));max-height:calc(100dvh - 32px);padding:12px;overflow:hidden;border-radius:20px}
+#support-dialog iframe {display:block;width:100%;border:0}
 #support-dialog[open] {display:flex;flex-direction:column}
 .support-header {display:flex;align-items:center;justify-content:space-between;gap:16px;flex-shrink:0;padding-bottom:12px}
 .support-header h2 {margin:0}

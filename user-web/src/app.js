@@ -642,6 +642,7 @@ function editAvatar(u,refresh){
       }
       u.custom_avatar_url=await post(reset?'user/avatar/remove':'user/avatar/upload',data);
       u.public_avatar_url=null;
+      window.dispatchEvent(new Event('fc:avatar'));
       refresh();
       dialog.close();
     }catch(error){
@@ -1295,21 +1296,22 @@ function bindChatVisitor(script,frame,url){
   if(visitor.profile)delete visitor.profile.browser;
   const opened=()=>launcher.getAttribute('aria-expanded')==='true';
   let ready=false,generation=0;
-  async function identify(){
+  async function identify(avatarChanged=false){
     const token=sessionStorage.getItem('fc.web.auth');
-    if(!ready||!opened()||!token)return;
-    const current=generation;
+    if(!ready||!token||(!opened()&&!(avatarChanged&&script.dataset.email)))return;
+    const current=++generation;
     try{
       const [user,sub]=await Promise.all([
-        get('user/info'),get('user/getSubscribe').catch(()=>null)
+        get('user/info',null,true),get('user/getSubscribe').catch(()=>null)
       ]);
-      if(current!==generation||!opened()||token!==sessionStorage.getItem('fc.web.auth'))return;
+      if(current!==generation||(!opened()&&!avatarChanged)||token!==sessionStorage.getItem('fc.web.auth'))return;
       const address=user?.email?.trim();
       if(!address)return;
       const profile={...visitor.profile,...chatProfile(user,sub)};
-      const image=user.public_avatar_url||(user.custom_avatar_url
+      // The embedding origin is already authorized by the web channel.
+      const image=user.custom_avatar_url && location.protocol==='https:'
         ? new URL(user.custom_avatar_url,location.origin).href
-        : user.avatar_url);
+        : user.public_avatar_url||user.avatar_url;
       if(image?.startsWith('https://')&&image.length<=500){
         profile.custom={...profile.custom,avatar_url:image};
       }
@@ -1342,6 +1344,7 @@ function bindChatVisitor(script,frame,url){
     if(isOpen&&!wasOpen)identify();
     wasOpen=isOpen;
   }).observe(launcher,{attributes:true,attributeFilter:['aria-expanded']});
+  window.addEventListener('fc:avatar',()=>identify(true));
   window.addEventListener('fc:session',reset);
   reset();
 }

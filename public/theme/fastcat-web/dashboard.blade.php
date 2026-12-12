@@ -8,4 +8,4 @@
 <symbol id="client-openwrt" viewBox="0 0 24 24"><path d="M3 15a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v4a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2l0 -4"/><path d="M17 17l0 .01"/><path d="M13 17l0 .01"/><path d="M15 13l0 -2"/><path d="M11.75 8.75a4 4 0 0 1 6.5 0"/><path d="M8.5 6.5a8 8 0 0 1 13 0"/></symbol>
 </defs></svg>
 <div class="global-bar"><a href="#/index" class="site-brand"><img src="/theme/fastcat-web/assets/logo.png?v=1af144d201734286" width="30" height="30" alt=""><span>快猫</span></a><aside><nav id="nav" aria-label="主导航"></nav></aside><div id="preferences"></div></div>
-<main><header><h1 id="heading"></h1><button id="page-action" type="button"></button></header><div id="screen" aria-live="polite"></div></main><script type="module" src="/theme/fastcat-web/assets/app.js?v=65c2163b66a6f21b"></script></body></html>
+<main><header><h1 id="heading"></h1><button id="page-action" type="button"></button></header><div id="screen" aria-live="polite"></div></main><script type="module" src="/theme/fastcat-web/assets/app.js?v=2e9fea42a6949c5b"></script></body></html>

@@ -189,52 +189,43 @@ function home(){
     void refresh();return slot;
   });
 }
+const periodMonths={month_price:1,quarter_price:3,half_year_price:6,year_price:12,two_year_price:24,three_year_price:36};
+function periodOffer(plan,key){
+  const promo=plan.active_flash_sales?.[key];
+  const sale=promo?.final_amount!=null?promo:null;
+  const price=Number(sale?.final_amount??plan[key]);
+  const months=periodMonths[key];
+  // Compare integer cents before rounding the displayed monthly equivalent.
+  const monthly=Number(plan.active_flash_sales?.month_price?.final_amount??plan.month_price);
+  const baseline=months>1&&plan.month_price!=null?monthly*months:0;
+  const saved=Math.max(0,baseline-price);
+  const rate=saved?Math.round(price*100/baseline):100;
+  const badge=rate>0&&rate<100?(locale==='en-US'?(100-rate)+'% off':rate/10+'折'):'';
+  return {key,price,sale,average:months?Math.round(price/months):null,saved,badge};
+}
 async function shop(){
   const subscription=get('user/getSubscribe').catch(()=>null);
   const plans=await get('user/plan/fetch');
-  const options=Object.keys(periods).filter(key=>plans.some(plan=>plan[key]!=null));
-  const tabs=box('period-tabs'),grid=box('grid');
   const coupon=new URLSearchParams(location.hash.split('?')[1]).get('coupon');
-  function select(key){
-    for(const tab of tabs.children)tab.setAttribute('aria-pressed',String(tab.value===key));
-    for(const tile of grid.children)tile.updatePrice(key);
-  }
-  if(options.length>1)for(const key of ['',...options]){
-    tabs.append(el('button',{type:'button',value:key,onclick:()=>select(key)},periods[key]||tr('全部')));
-  }
   const cards=await Promise.all(plans.map(async v=>{
-    const available=options.filter(k=>v[k]!=null);
+    const offers=Object.keys(periods).filter(k=>v[k]!=null).map(k=>periodOffer(v,k));
+    if(!offers.length)return null;
+    const {key,price,sale,average}=offers[0];
+    const best=offers.filter(o=>o.average!=null).sort((a,b)=>a.average-b.average)[0];
     const specs=[['cloud_outlined',tr('套餐流量'),planTraffic(v)],['speed_outlined',tr('速度限制'),v.speed_limit?v.speed_limit+' Mbps':tr('不限速')],['devices_outlined',tr('设备数量'),v.device_limit?v.device_limit+tr(' 台'):tr('无限制')]];
-    const buy=link('plan/'+v.id,[icon('shopping_cart'),tr('立即购买')],'btn primary buy');
-    const pricing=box('pricing');
+    const buy=link('plan/'+v.id+(coupon?'?coupon='+encodeURIComponent(coupon):''),[icon('shopping_cart'),tr('立即购买')],'btn primary buy');
+    const pricing=box('pricing',box('plan-price',el('span',{},'¥'),el('strong',{},money(price).slice(1)),el('small',{},'/ '+periods[key])));
+    if(sale)pricing.append(box('sale-label',el('del',{},money(v[key])),el('strong',{},sale.name||tr('限时活动')),sale.ends_at?el('small',{},date(sale.ends_at)):null));
+    if(best&&best.average<average){
+      pricing.append(el('small',{class:'best-month'},periods[best.key]+tr('低至 ')+money(best.average)+tr(' / 月')+(best.sale?' · '+tr('活动价格'):'')));
+    }else if(periodMonths[key]>1)pricing.append(el('small',{},money(average)+tr(' / 月')));
     const tile=box('card shop-plan',box('plan-name',h(v.name)),
       pricing,box('specs',...specs.map(([glyph,label,value])=>el('div',{class:'spec'},icon(glyph),el('strong',{},value),el('small',{},label)))),
       v.content?await richText(v.content,v.name,'plan'):null,box('buy-slot',buy));
     subscription.then(s=>{if(s?.plan&&String(s.plan.id)===String(v.id))tile.querySelector('.plan-name').append(el('small',{},tr('当前套餐')))});
-    const sale=k=>v.active_flash_sales?.[k];
-    const cost=k=>Number(sale(k)?.final_amount??v[k]);
-    const deals=available.filter(k=>sale(k)?.final_amount!=null);
-    const preferred=(deals.length?deals:[...available]).sort((a,b)=>cost(a)-cost(b))[0];
-    tile.updatePrice=selected=>{
-      const key=selected||preferred;
-      tile.hidden=!available.includes(key);
-      if(tile.hidden)return;
-      const params=new URLSearchParams({period:key});
-      if(coupon)params.set('coupon',coupon);
-      buy.href='#/plan/'+v.id+'?'+params;
-      const deal=sale(key),price=cost(key);
-      pricing.replaceChildren(box('plan-price',el('span',{},'¥'),el('strong',{},money(price).slice(1)),el('small',{},'/ '+periods[key])));
-      if(deal?.final_amount!=null)pricing.append(box('sale-label',el('del',{},money(v[key])),el('strong',{},deal.name||tr('限时活动')),deal.ends_at?el('small',{},date(deal.ends_at)):null));
-      const months={quarter_price:3,half_year_price:6,year_price:12,two_year_price:24,three_year_price:36}[key];
-      if(months){
-        const saved=cost('month_price')*months-price;
-        pricing.append(el('small',{},money(Math.round(price/months))+tr(' / 月')+(saved>0?tr(' · 比月付节省 ')+money(saved):'')));
-      }
-    };
     return tile;
   }));
-  grid.append(...cards);select('');
-  return options.length?[tabs,grid]:card(p(tr('暂无可购买套餐')));
+  return cards.some(Boolean)?box('grid',...cards):card(p(tr('暂无可购买套餐')));
 }
 function planTraffic(plan){
   return plan?.transfer_enable==null?'—':Number(plan.transfer_enable)===0?tr('不限流量'):plan.transfer_enable+' GB';
@@ -254,7 +245,13 @@ async function confirmPlan(id){
     const input=el('input',{type:'radio',name:'period',value:key});
     input.checked=key===period;
     input.onchange=()=>{period=key;promotion='auto';price()};
-    picker.append(el('label',{},input,el('span',{},name),el('strong',{},money(plan.active_flash_sales?.[key]?.final_amount??plan[key]))));
+    const offer=periodOffer(plan,key);
+    picker.append(el('label',{},input,
+      box('period-heading',el('span',{},name),offer.badge?el('small',{},offer.badge):null),
+      el('strong',{},money(offer.price)),
+      offer.sale?el('small',{class:'period-sale'},tr('活动价格'),' ',el('del',{},money(plan[key]))):null,
+      offer.average!=null?el('small',{},money(offer.average)+tr(' / 月')):null,
+      offer.saved?el('small',{class:'period-saving'},tr('比月付节省 ')+money(offer.saved)):null));
   }
   const summary=card(),checkout=box('checkout-bar'),container=box('purchase-stack',
     card(box('purchase-plan',box('tileicon',icon('workspace_premium')),box('rowcopy',h(plan.name),p(planTraffic(plan))))),
@@ -1054,7 +1051,7 @@ async function auth(page){
         if(remember.checked)localStorage.setItem('fc.web.remembered-login',JSON.stringify({email:data.email,password:data.password}));
         else localStorage.removeItem('fc.web.remembered-login');
       }
-      if(result?.auth_data){sessionStorage.setItem('fc.web.auth',result.auth_data);go('dashboard')}else go('login');
+      if(result?.auth_data){sessionStorage.setItem('fc.web.auth',result.auth_data);sessionStorage.removeItem('fc.chat.scope');window.dispatchEvent(new Event('fc:session'));go('dashboard')}else go('login');
     }catch(e){error.textContent=e.message}finally{submit.disabled=false;submit.removeAttribute('aria-busy');if(widget!=null)window.grecaptcha.reset(widget)}
   };
   shell.append(box('auth-footer',...(login?[link('register',tr('注册账号'),'')]:
@@ -1140,10 +1137,54 @@ const brandLogo=document.querySelector('.site-brand img');
 document.querySelector('.site-brand span').textContent=siteName;
 if(Number(theme.show_logo)===0)brandLogo.remove();
 else if(siteLogo&&webUrl(siteLogo))brandLogo.src=siteLogo;
+// The embed script forwards data-visitor on every appearance update.
+function bindChatVisitor(script,frame,url){
+  const launcher=frame.getRootNode().querySelector('button[aria-expanded]');
+  if(!launcher)return;
+  let defaults={};
+  try{defaults=JSON.parse(script.dataset.visitor||'{}')}catch{}
+  const {email,autoStart,...visitor}=defaults||{};
+  const opened=()=>launcher.getAttribute('aria-expanded')==='true';
+  let ready=false,generation=0;
+  async function identify(){
+    const token=sessionStorage.getItem('fc.web.auth');
+    if(!ready||!opened()||!token||script.dataset.email)return;
+    const current=generation;
+    try{
+      const user=await get('user/info');
+      if(current!==generation||!opened()||token!==sessionStorage.getItem('fc.web.auth'))return;
+      const address=user?.email?.trim();
+      if(!address)return;
+      script.dataset.email=address;
+      script.dataset.visitor=JSON.stringify({...visitor,autoStart:true});
+    }catch(error){
+      if(!error.sessionExpired&&current===generation&&opened())modal(tr('操作失败'),error.message);
+    }
+  }
+  function reset(){
+    generation++;
+    ready=false;
+    delete script.dataset.email;
+    script.dataset.visitor=JSON.stringify(visitor);
+    if(opened())launcher.click();
+    let scope='guest';
+    if(sessionStorage.getItem('fc.web.auth')){
+      scope=sessionStorage.getItem('fc.chat.scope')||Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
+      sessionStorage.setItem('fc.chat.scope',scope);
+    }
+    url.searchParams.set('sessionScope',scope);
+    frame.referrerPolicy='origin';
+    frame.src=url.href;
+  }
+  frame.addEventListener('load',()=>{ready=true;identify()});
+  new MutationObserver(identify).observe(launcher,{attributes:true,attributeFilter:['aria-expanded']});
+  window.addEventListener('fc:session',reset);
+  reset();
+}
 // Footer widgets load asynchronously and own their inline position.
 function fitFooterChat(footer){
   const sources=[...footer.querySelectorAll('script[src][data-app-key]')]
-    .map(script=>new URL(script.src)).filter(url=>url.pathname.endsWith('/embed.js'));
+    .filter(script=>new URL(script.src).pathname.endsWith('/embed.js'));
   if(!sources.length)return;
   const menu=nav.closest('aside');
   const measure=()=>{
@@ -1168,7 +1209,10 @@ function fitFooterChat(footer){
       const frame=host.shadowRoot?.querySelector('iframe[src]');
       if(!frame||host.classList.contains('footer-chat'))continue;
       const url=new URL(frame.src);
-      if(url.pathname!=='/widget'||!sources.some(source=>source.origin===url.origin))continue;
+      if(url.pathname!=='/widget')continue;
+      const script=sources.find(s=>new URL(s.src).origin===url.origin&&s.dataset.appKey===url.searchParams.get('appKey'));
+      if(!script)continue;
+      bindChatVisitor(script,frame,url);
       host.classList.add('footer-chat');
       frame.style.maxHeight='var(--chat-window-limit, none)';
     }

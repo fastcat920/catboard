@@ -11,6 +11,8 @@ export function clearSession(){
   invalidate();
   for(const k of Object.keys(sessionStorage))if(k.startsWith('fc.ticket.draft.'))sessionStorage.removeItem(k);
   sessionStorage.removeItem('fc.web.auth');
+  sessionStorage.removeItem('fc.chat.scope');
+  window.dispatchEvent(new Event('fc:session'));
 }
 export async function request(path,{method='GET',body,query,fresh=false}={}){
   const token=sessionStorage.getItem('fc.web.auth')||'';

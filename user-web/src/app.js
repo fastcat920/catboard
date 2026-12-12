@@ -49,13 +49,13 @@ function modal(title,content){
 function summary(s={}){
   const used=Number(s.u||0)+Number(s.d||0),total=Number(s.transfer_enable||0),pct=total?Math.min(100,100*used/total):0;
   const body=card(h(s.plan?.name||tr('暂无套餐')));
-  if(!s.plan?.id){body.append(link('shop',[icon('shopping_cart_outlined'),tr('购买套餐')],'btn primary'));return body}
+  if(!s.plan?.id){
+    const buy=link('shop',[icon('shopping_cart_outlined'),tr('购买套餐')],'btn primary');
+    body.append(box('actions subscription-actions',buy));
+    return body;
+  }
   const nearLimit=total>0&&used>=total-Math.floor(total/10);
   body.dataset.traffic=total>0&&used>=total?'exhausted':nearLimit?'high':'normal';
-  const compact=screen.dataset.page==='account';
-  if(total&&!compact){
-    body.append(box('quota',el('small',{},tr('剩余流量')),el('strong',{},gb(total-used)),el('span',{},'/ '+gb(total))));
-  }
   if(s.expired_at){
     const expiry=new Date(s.expired_at*1000),today=new Date();
     const day=d=>Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/86400000;
@@ -68,11 +68,7 @@ function summary(s={}){
   }
   if(s.reset_day!=null)body.append(p(Number(s.reset_day)===0?tr('今天重置流量'):tr('流量将在 ')+s.reset_day+tr(' 天后重置')));
   const actions=box('actions subscription-actions',link('plan/'+s.plan.id,[icon('refresh'),tr('续费套餐')],'btn primary'));
-  body.append(box('usage',el('progress',{value:pct,max:100,'aria-label':tr('已用流量')}),el('small',{},Number(pct.toFixed(1))+'%')),el('p',{class:'traffic-amount'},tr('已用 ')+gb(used)+(compact||!total?tr(' / 总计 ')+gb(total):'')),actions);
-  if(!compact&&total){
-    const quota=body.querySelector('.quota');
-    quota.after(body.querySelector('.usage'),body.querySelector('.traffic-amount'));
-  }
+  body.append(box('usage',el('progress',{value:pct,max:100,'aria-label':tr('已用流量')}),el('small',{},Number(pct.toFixed(1))+'%')),el('p',{class:'traffic-amount'},tr('已用 ')+gb(used)+tr(' / 总计 ')+gb(total)),actions);
   const active=s.expired_at==null||Number(s.expired_at)*1000>Date.now();
   if(!active||!nearLimit)return body;
   if(Number(s.allow_new_period)!==1){
@@ -923,46 +919,6 @@ function scriptReady(url){
     const script=el('script',{src:url,async:''});script.onload=resolve;script.onerror=()=>{script.remove();reject(Error(tr('服务加载失败，请重试')))};document.head.append(script);
   });
 }
-function supportURL(){
-  if(!Number(theme.customer_service_enabled)||!theme.support_app_key||!theme.support_url)return null;
-  try{
-    const url=new URL('/widget',new URL(theme.support_url));
-    if(!['https:','http:'].includes(url.protocol))return null;
-    url.searchParams.set('appKey',theme.support_app_key);
-    return url;
-  }catch{return null}
-}
-async function openSupport(){
-  const url=supportURL();
-  if(!url)return;
-  const popup=theme.customer_service_embed_mode==='popup'?window.open('about:blank','_blank'):null;
-  if(popup)popup.opener=null;
-  let visitor={};
-  try{if(sessionStorage.getItem('fc.web.auth'))visitor={email:(await get('user/info')).email,autoStart:true}}
-  catch(error){popup?.close();throw error}
-  let owner='guest';
-  if(sessionStorage.getItem('fc.web.auth')){
-    owner=sessionStorage.getItem('fc.support.login');
-    if(!owner){owner=Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');sessionStorage.setItem('fc.support.login',owner)}
-  }
-  url.searchParams.set('sessionScope',owner);
-  if(theme.customer_service_embed_mode==='popup'){
-    const target=new URL(url);
-    if(visitor.email)target.hash=new URLSearchParams({email:visitor.email,autoStart:'1'}).toString();
-    if(popup)popup.location.replace(target.href);else window.open(target.href,'_blank','noopener,noreferrer');return;
-  }
-  const frame=el('iframe',{title:tr('在线客服'),referrerpolicy:'origin'});
-  const dialog=el('dialog',{id:'support-dialog','aria-label':tr('在线客服')},box('support-header',h(tr('在线客服')),el('button',{type:'button','aria-label':tr('关闭'),onclick:()=>dialog.close()},'×')),box('support-loading',tr('正在加载…')),frame);
-  const sync=()=>frame.contentWindow?.postMessage({type:'fastcat:appearance',opened:true,visitor,language:locale,theme:document.documentElement.dataset.mode},url.origin);
-  const ready=event=>{if(event.source===frame.contentWindow&&event.origin===url.origin&&event.data?.type==='fastcat:ready')sync()};
-  window.addEventListener('message',ready);const loading=dialog.querySelector('.support-loading');
-  const timer=setTimeout(()=>{
-    loading.replaceChildren(p(tr('客服连接超时')),action(tr('重试'),()=>{dialog.close();return openSupport()}));
-  },12000);
-  frame.onload=()=>{clearTimeout(timer);loading.remove();sync()};
-  frame.src=url.href;
-  dialog.onclose=()=>{window.removeEventListener('message',ready);dialog.remove()};document.body.append(dialog);dialog.showModal();
-}
 let captchaScript;
 async function auth(page){
   const cfg=await get('guest/comm/config');
@@ -977,10 +933,6 @@ async function auth(page){
   shell.append(back,box('auth-heading',login?el('img',{src:brandLogo.src,alt:'',width:64,height:64}):null,el('h1',{},title),intro),f);
   const error=el('p',{class:'auth-error',role:'alert'}),notice=el('p',{class:'auth-notice',role:'status'});
   const submit=el('button',{type:'submit',class:'primary auth-submit'},pages[page]);
-  if(login&&supportURL()){
-    const support=action([icon('headset_mic_outlined'),tr('在线客服')],openSupport);
-    support.className='auth-support';shell.append(support);
-  }
   const fields={};
   function field(name,label,glyph,type,autocomplete,required=true){
     const input=el('input',{id:'auth-'+name,name,type,autocomplete,required:required?'':null,placeholder:label});
@@ -1098,7 +1050,7 @@ async function auth(page){
         if(remember.checked)localStorage.setItem('fc.web.remembered-login',JSON.stringify({email:data.email,password:data.password}));
         else localStorage.removeItem('fc.web.remembered-login');
       }
-      if(result?.auth_data){sessionStorage.removeItem('fc.support.login');sessionStorage.setItem('fc.web.auth',result.auth_data);go('dashboard')}else go('login');
+      if(result?.auth_data){sessionStorage.setItem('fc.web.auth',result.auth_data);go('dashboard')}else go('login');
     }catch(e){error.textContent=e.message}finally{submit.disabled=false;submit.removeAttribute('aria-busy');if(widget!=null)window.grecaptcha.reset(widget)}
   };
   shell.append(box('auth-footer',...(login?[link('register',tr('注册账号'),'')]:
@@ -1127,12 +1079,12 @@ async function render(){
   if(screen.dataset.page!==page)window.scrollTo(0,0);
   screen.dataset.page=page;
   heading.replaceChildren(...(guest||roots.includes(page)?[]:[action(tr('返回'),()=>{if(history.state?.fcNav)history.back();else go(['ticket','newticket'].includes(page)?'tickets':parentPage(page))})]),page==='account'?tr('个人中心'):pages[page]);
-  const tool=document.querySelector('#page-action');tool.hidden=guest||!roots.includes(page);tool.replaceChildren(icon(page==='account'?'headset_mic_outlined':'refresh'),page==='account'?tr('客服'):'');tool.setAttribute('aria-label',page==='account'?tr('客服'):tr('刷新'));tool.onclick=page==='account'?openSupport:()=>{invalidate();return render()};if(page==='account'&&!supportURL())tool.hidden=true;
+  const tool=document.querySelector('#page-action');
+  tool.hidden=!roots.includes(page)||page==='account';
+  tool.replaceChildren(icon('refresh'));
+  tool.setAttribute('aria-label',tr('刷新'));
+  tool.onclick=()=>{invalidate();return render()};
   document.title=pages[page]+' · '+siteName;
-  document.querySelector('#guest-support')?.remove();
-  if(page!=='login'&&(guest||page==='index')&&!sessionStorage.getItem('fc.web.auth')&&Number(theme.customer_service_enabled)&&Number(theme.customer_service_guest_visible)&&supportURL()){
-    const support=action(tr('客服'),openSupport);support.id='guest-support';document.querySelector('#preferences').prepend(support);
-  }
   document.querySelector('#shop-coupons')?.remove();
   if(page==='shop'){
     const entry=link('coupons','', 'coupon-entry');
@@ -1182,10 +1134,50 @@ const brandLogo=document.querySelector('.site-brand img');
 document.querySelector('.site-brand span').textContent=siteName;
 if(Number(theme.show_logo)===0)brandLogo.remove();
 else if(siteLogo&&webUrl(siteLogo))brandLogo.src=siteLogo;
+// Footer widgets load asynchronously and own their inline position.
+function fitFooterChat(footer){
+  const sources=[...footer.querySelectorAll('script[src][data-app-key]')]
+    .map(script=>new URL(script.src)).filter(url=>url.pathname.endsWith('/embed.js'));
+  if(!sources.length)return;
+  const menu=nav.closest('aside');
+  const measure=()=>{
+    const bottomBar=screen.querySelector('.checkout-bar:not(:empty)')||menu;
+    const top=bottomBar.getBoundingClientRect().top;
+    document.documentElement.style.setProperty('--chat-clearance',Math.max(0,innerHeight-top-8)+'px');
+  };
+  const layout=new ResizeObserver(measure);
+  layout.observe(menu);
+  let checkout;
+  const refresh=()=>{
+    const next=screen.querySelector('.checkout-bar');
+    if(next!==checkout){
+      if(checkout)layout.unobserve(checkout);
+      checkout=next;
+      if(checkout)layout.observe(checkout);
+    }
+    measure();
+  };
+  const widgets=new MutationObserver(()=>{
+    for(const host of document.body.children){
+      const frame=host.shadowRoot?.querySelector('iframe[src]');
+      if(!frame||host.classList.contains('footer-chat'))continue;
+      const url=new URL(frame.src);
+      if(url.pathname!=='/widget'||!sources.some(source=>source.origin===url.origin))continue;
+      host.classList.add('footer-chat');
+      frame.style.maxHeight='var(--chat-window-limit, none)';
+    }
+  });
+  widgets.observe(document.body,{childList:true});
+  new MutationObserver(refresh).observe(screen,{childList:true,subtree:true});
+  window.addEventListener('resize',refresh);
+  refresh();
+}
 if(theme.custom_html){
   const footer=el('footer',{});document.body.append(footer);
   const range=document.createRange();range.selectNodeContents(footer);
-  footer.append(range.createContextualFragment(theme.custom_html));
+  const fragment=range.createContextualFragment(theme.custom_html);
+  fitFooterChat(fragment);
+  footer.append(fragment);
 }
 headerPreferences();
 system.addEventListener('change',appearance);appearance();window.addEventListener('hashchange',e=>{if(new URL(e.oldURL).origin===location.origin)history.replaceState({fcNav:true},'');render()});render();

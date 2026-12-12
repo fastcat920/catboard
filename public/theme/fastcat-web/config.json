@@ -202,50 +202,6 @@
       "default_value": "3.5.9"
     },
     {
-      "label": "启用客服系统",
-      "field_name": "customer_service_enabled",
-      "field_type": "select",
-      "select_options": {
-        "0": "关闭",
-        "1": "启用"
-      },
-      "default_value": "0"
-    },
-    {
-      "label": "客服嵌入模式",
-      "field_name": "customer_service_embed_mode",
-      "field_type": "select",
-      "select_options": {
-        "embed": "页面嵌入",
-        "popup": "弹出页面"
-      },
-      "default_value": "embed"
-    },
-    {
-      "label": "未登录时显示客服",
-      "field_name": "customer_service_guest_visible",
-      "field_type": "select",
-      "select_options": {
-        "0": "隐藏",
-        "1": "显示"
-      },
-      "default_value": "1"
-    },
-    {
-      "label": "FastCat 客服站点地址",
-      "placeholder": "https://support.example.com",
-      "field_name": "support_url",
-      "field_type": "input",
-      "default_value": ""
-    },
-    {
-      "label": "FastCat 网页端 App Key",
-      "placeholder": "接入平台 → 网页端 → 安装与接入",
-      "field_name": "support_app_key",
-      "field_type": "input",
-      "default_value": ""
-    },
-    {
       "label": "自定义页脚 HTML",
       "placeholder": "可填写客服、统计等 HTML 或 JavaScript",
       "field_name": "custom_html",
@@ -321,78 +277,6 @@
         "0": "隐藏"
       },
       "default_value": "1"
-    },
-    {
-      "field_name": "notes_ios_zh",
-      "label": "ios 更新说明（中文）",
-      "field_type": "textarea",
-      "default_value": ""
-    },
-    {
-      "field_name": "notes_ios_en",
-      "label": "ios 更新说明（英文）",
-      "field_type": "textarea",
-      "default_value": ""
-    },
-    {
-      "field_name": "notes_macos_zh",
-      "label": "macos 更新说明（中文）",
-      "field_type": "textarea",
-      "default_value": ""
-    },
-    {
-      "field_name": "notes_macos_en",
-      "label": "macos 更新说明（英文）",
-      "field_type": "textarea",
-      "default_value": ""
-    },
-    {
-      "field_name": "notes_android_zh",
-      "label": "android 更新说明（中文）",
-      "field_type": "textarea",
-      "default_value": ""
-    },
-    {
-      "field_name": "notes_android_en",
-      "label": "android 更新说明（英文）",
-      "field_type": "textarea",
-      "default_value": ""
-    },
-    {
-      "field_name": "notes_windows_zh",
-      "label": "windows 更新说明（中文）",
-      "field_type": "textarea",
-      "default_value": ""
-    },
-    {
-      "field_name": "notes_windows_en",
-      "label": "windows 更新说明（英文）",
-      "field_type": "textarea",
-      "default_value": ""
-    },
-    {
-      "field_name": "notes_linux_zh",
-      "label": "linux 更新说明（中文）",
-      "field_type": "textarea",
-      "default_value": ""
-    },
-    {
-      "field_name": "notes_linux_en",
-      "label": "linux 更新说明（英文）",
-      "field_type": "textarea",
-      "default_value": ""
-    },
-    {
-      "field_name": "notes_openwrt_zh",
-      "label": "openwrt 更新说明（中文）",
-      "field_type": "textarea",
-      "default_value": ""
-    },
-    {
-      "field_name": "notes_openwrt_en",
-      "label": "openwrt 更新说明（英文）",
-      "field_type": "textarea",
-      "default_value": ""
     }
   ]
 }

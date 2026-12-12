@@ -1,6 +1,6 @@
 const pending=new Map(),cache=new Map();
 const ttl=new Map([
-  ['guest/comm/config',60000],['user/comm/config',60000],['user/comm/support',60000],
+  ['guest/comm/config',60000],['user/comm/config',60000],
   ['user/comm/downloads',60000],['user/notice/fetch',30000],['user/info',5000],['user/getSubscribe',5000]
 ]);
 let scope='',epoch=0;
@@ -10,7 +10,6 @@ export function invalidate(){
 export function clearSession(){
   invalidate();
   for(const k of Object.keys(sessionStorage))if(k.startsWith('fc.ticket.draft.'))sessionStorage.removeItem(k);
-  document.querySelector('#support-dialog')?.close();
   sessionStorage.removeItem('fc.web.auth');
 }
 export async function request(path,{method='GET',body,query,fresh=false}={}){

@@ -3,7 +3,7 @@ export const locale=(localStorage.getItem('fc.web.locale')||theme.default_langua
 const en={
   '剩余流量':'Remaining data','当前套餐':'Current plan',' / 月':' / month',' · 比月付节省 ':' · Save vs monthly ',
   '搜索文档':'Search guides','没有匹配的文档':'No matching guides','近 7 天':'Last 7 days',
-  '客服连接超时':'Support connection timed out','暂时无法获取设备列表，请稍后重试。':'Could not load devices. Try again shortly.',
+  '暂时无法获取设备列表，请稍后重试。':'Could not load devices. Try again shortly.',
   "记住密码":"Remember password",
   "下载地址待配置":"Download link coming soon",
   "新窗口打开":"Open in new window",
@@ -330,8 +330,6 @@ const en={
   "关于": "About",
   "服务条款": "Terms of service",
   "服务加载失败，请重试": "Service could not load. Try again.",
-  "在线客服": "Live support",
-  "当前未配置在线客服，请使用工单联系支持。": "Live chat is unavailable. Please open a support ticket.",
   "密码": "Password",
   "确认密码": "Confirm password",
   "邮箱验证码": "Email code",

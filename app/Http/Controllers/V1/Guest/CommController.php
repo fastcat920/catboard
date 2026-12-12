@@ -36,8 +36,7 @@ class CommController extends Controller
     {
         $theme = new ThemeService('fastcat-web');
         $fields = ['primary_color', 'show_logo', 'default_language', 'default_theme', 'enable_landing_page',
-            'show_download_card', 'customer_service_enabled', 'customer_service_embed_mode',
-            'customer_service_guest_visible', 'support_url', 'support_app_key', 'custom_html'];
+            'show_download_card', 'custom_html'];
         return array_intersect_key($theme->resolvedConfig(), array_flip($fields));
     }
 

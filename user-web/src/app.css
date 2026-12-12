@@ -383,38 +383,18 @@ list-continuation { display:block; text-align:center; padding:8px 0; }
 .order-state[data-status="4"] {--state-color:var(--order-credited)}
 .detail-state {width:fit-content;margin-block:10px}
 
-#support-dialog {box-sizing:border-box;width:min(500px,94vw);height:min(720px,calc(100dvh - 32px));max-width:94vw;max-height:calc(100dvh - 32px);padding:12px;overflow:hidden;border-radius:20px}
-#support-dialog iframe {display:block;width:100%;border:0}
-#support-dialog[open] {display:flex;flex-direction:column}
-.support-header {display:flex;align-items:center;justify-content:space-between;gap:16px;flex-shrink:0;padding-bottom:12px}
-.support-header h2 {margin:0}
-.support-header button {margin-left:auto;width:44px;height:44px;padding:0;font-size:26px;border:0;background:var(--bg);border-radius:50%;flex-shrink:0}
-#support-dialog iframe {flex:1;min-height:0}
-body:has(#support-dialog[open]) {overflow:hidden}
-.auth-support {display:flex;align-items:center;justify-content:center;gap:6px;margin:12px auto;color:var(--primary)}
-@media(max-width:599px) {
-  #support-dialog {margin:0;width:100%;max-width:none;height:100dvh;max-height:100dvh;border:0;border-radius:0;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
-  #support-dialog .support-header {padding:8px 16px;border-bottom:1px solid var(--line)}
-  #support-dialog iframe {height:0}
-}
-
 :root {--space:clamp(16px,3vw,24px);--positive:#14704d;scroll-padding:84px 0 112px}
 :root[data-mode=dark] {--positive:#77dbae}
 .site-brand span {overflow:hidden;text-overflow:ellipsis}
 .site-brand img {flex:none}
 #screen {overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
-#screen .metric,.quota strong,.plan-price strong,.bill-total strong:last-child {letter-spacing:-.025em;font-weight:700}
+#screen .metric,.plan-price strong,.bill-total strong:last-child {letter-spacing:-.025em;font-weight:700}
 #screen .menurow .rowcopy strong {font-weight:600}
 #screen .rowcopy p {overflow-wrap:anywhere}
 #heading button,#page-action {font-size:16px;min-height:44px;gap:5px;flex:none}
 #heading button {font-size:15px;padding-left:0}
 #screen .btn.primary,#screen .subscription-actions>*,#screen form [type=submit] {min-height:48px;font-weight:600}
 #screen .home-slot:first-child .card {padding-block:16px}
-.quota {display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;color:var(--dim);margin-top:16px}
-.quota small {width:100%;font-size:14px}
-.quota strong {font-size:clamp(26px,5vw,34px);line-height:1.1;color:var(--amount-color)}
-.quota~.traffic-amount {margin-bottom:14px;padding-bottom:14px;border-bottom:1px solid var(--line)}
-#screen[data-page=dashboard] [data-traffic] {border-color:color-mix(in srgb,var(--primary) 23%,var(--surface))}
 .download-grid {margin-top:14px}
 .client-download:not(a) {color:var(--dim);border-style:dashed}
 .period-tabs {display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px}
@@ -443,14 +423,11 @@ body:has(#support-dialog[open]) {overflow:hidden}
 #screen[data-page=gift] input {letter-spacing:.04em}
 #screen[data-page=wallet] form .actions button {flex:1}
 #screen[data-page=wallet] form .actions {margin-bottom:16px}
-#screen[data-page=account] [data-traffic] {padding-block:16px}
+#screen [data-traffic] {padding-block:16px}
 .purchase-stack .actions button {min-height:48px;border-radius:24px;font-weight:600}
 .auth-options {display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px}
 .auth-options .terms {margin:0}
 .auth-options a {flex:none}
-.auth-support {background:transparent;border:0}
-.support-loading {display:grid;place-items:center;align-content:center;gap:12px;flex:1}
-.support-loading+iframe {position:absolute;inset:0;visibility:hidden}
 .invite-level[data-tier="1"] {--tier:#4282cc}
 .invite-level[data-tier="2"] {--tier:#8255cb}
 .invite-level[data-tier="3"] {--tier:#bf8b30}
@@ -497,3 +474,10 @@ body:has(#support-dialog[open]) {overflow:hidden}
 @media(hover:hover){.menurow:hover,.order-row:hover {background:var(--soft)}}
 @keyframes appear {from{opacity:.8}to{opacity:1}}
 @keyframes pulse {from{opacity:.55}to{opacity:1}}
+
+@media(max-width:599px){
+  body:has(#nav:not(:empty))>.footer-chat:not([style*="bottom: auto"]) {
+    translate:0 calc(-1 * var(--chat-clearance,0px));
+    --chat-window-limit:calc(100dvh - var(--chat-clearance,0px) - 108px - env(safe-area-inset-top));
+  }
+}

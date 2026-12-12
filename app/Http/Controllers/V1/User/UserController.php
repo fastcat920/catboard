@@ -534,6 +534,7 @@ class UserController extends Controller
     {
         $user = User::where('id', $request->user['id'])
             ->select([
+                'avatar_path',
                 'email',
                 'transfer_enable',
                 'device_limit',
@@ -556,6 +557,8 @@ class UserController extends Controller
         if (!$user) {
             abort(500, __('The user does not exist'));
         }
+        $user['custom_avatar_url'] = $user->avatar_path ? '/api/v1/guest/avatar/' . $user->avatar_path : null;
+        unset($user['avatar_path']);
         $user['avatar_url'] = 'https://cravatar.cn/avatar/' . md5($user->email) . '?s=64&d=identicon';
         return response([
             'data' => $user

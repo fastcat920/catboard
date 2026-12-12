@@ -1,6 +1,10 @@
 import {theme} from './theme.js';
 export const locale=(localStorage.getItem('fc.web.locale')||theme.default_language)==='en-US'?'en-US':'zh-CN';
 const en={
+  '更换头像':'Change avatar','选择图片':'Choose image','恢复邮箱头像':'Use email avatar',
+  '保存头像':'Save avatar','缩放':'Zoom','拖动调整位置，滑动缩放':'Drag to position and use the slider to zoom',
+  '请选择不超过 5 MB 的 JPG、PNG 或 WebP 图片':'Choose a JPG, PNG or WebP image up to 5 MB',
+  '图片无法读取':'Unable to read image',
   '登录已过期，请重新登录':'Your session has expired. Please sign in again.',
   '剩余流量':'Remaining data','当前套餐':'Current plan',' / 月':' / month',
   '搜索文档':'Search guides','没有匹配的文档':'No matching guides','近 7 天':'Last 7 days',

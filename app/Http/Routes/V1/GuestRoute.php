@@ -10,6 +10,7 @@ class GuestRoute
         $router->group([
             'prefix' => 'guest'
         ], function ($router) {
+            $router->get('/avatar/{name}', 'V1\\User\\AvatarController@show');
             // Telegram
             $router->post('/telegram/webhook', 'V1\\Guest\\TelegramController@webhook');
             // Payment

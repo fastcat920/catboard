@@ -11,6 +11,8 @@ class UserRoute
             'prefix' => 'user',
             'middleware' => 'user'
         ], function ($router) {
+            $router->post('/avatar/upload', 'V1\\User\\AvatarController@upload');
+            $router->post('/avatar/remove', 'V1\\User\\AvatarController@remove');
             // User
             $router->get ('/unbindTelegram', 'V1\\User\\UserController@unbindTelegram');
             $router->get ('/resetSecurity', 'V1\\User\\UserController@resetSecurity');

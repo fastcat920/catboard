@@ -494,3 +494,16 @@ list-continuation { display:block; text-align:center; padding:8px 0; }
     --chat-window-limit:calc(100dvh - var(--chat-clearance,0px) - 108px - env(safe-area-inset-top));
   }
 }
+
+.tileicon.user-avatar {border-radius:50%;overflow:hidden;flex-shrink:0}
+.user-avatar img,.avatar-preview canvas {display:block;width:100%;height:100%;object-fit:cover}
+.avatar-row .user-avatar {margin-left:auto}
+#screen .avatar-row .user-avatar+.material {margin-left:0}
+.avatar-editor {text-align:center}
+.avatar-editor fieldset {border:0;padding:0;margin:0;display:grid;gap:12px;min-width:0}
+.avatar-editor [hidden] {display:none}
+.avatar-editor input[type=range] {width:100%;padding:0;accent-color:var(--primary)}
+.avatar-preview {width:min(184px,48vw,32dvh);aspect-ratio:1;margin:18px auto;overflow:hidden;border-radius:50%;background:var(--soft)}
+.avatar-preview .user-avatar {width:100%;height:100%}
+.avatar-preview .material {font-size:64px}
+.avatar-preview canvas {touch-action:none;cursor:move}

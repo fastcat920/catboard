@@ -1,9 +1,9 @@
-import {theme,siteLogo,siteName} from './theme.js?v=45d2c0e759bc499e';
+import {theme,siteLogo,siteName} from './theme.js?v=7487f31074acdf12';
 import {richText} from './rich-text.js?v=a2d327730867d29e';
-import {locale,tr} from './locale.js?v=69bb4c575c9ad0ca';
+import {locale,tr} from './locale.js?v=dea7593cf6e81b41';
 document.documentElement.lang=locale;
 import {icons} from './icons.js?v=6a70a869a2edd967';
-import {get,post,request,clearSession,invalidate,takeExpiryNotice} from './api.js?v=4f8d6bca00a78021';
+import {get,post,request,clearSession,invalidate,takeExpiryNotice} from './api.js?v=71f53c7fedb724ca';
 const screen=document.querySelector('#screen'),heading=document.querySelector('#heading'),nav=document.querySelector('#nav');
 const pages={index:'FastCat',dashboard:tr('首页'),shop:tr('商店'),orders:tr('订单记录'),invite:tr('邀请'),account:tr('我的'),profile:tr('账户信息'),about:tr('关于'),traffic:tr('流量明细'),docs:tr('文档中心'),article:tr('文档详情'),gift:tr('礼品卡兑换'),coupons:tr('我的优惠券'),transfer:tr('划转到余额'),withdraw:tr('申请提现'),wallet:tr('钱包余额'),tickets:tr('工单'),ticket:tr('工单详情'),newticket:tr('新建工单'),devices:tr('设备管理'),plan:tr('确认订单'),order:tr('订单详情'),login:tr('账号登录'),register:tr('注册账号'),forget:tr('重置密码')};
 const roots=['dashboard','shop','invite','account'];
@@ -564,13 +564,110 @@ async function tickets(id){
   if(reply.elements){const input=reply.elements.message;input.value=sessionStorage.getItem(draftKey)||'';input.oninput=()=>sessionStorage.setItem(draftKey,input.value)}
   return [card(h(t.subject),ticketMeta(t),controls),conversation,reply];
 }
+function avatar(u){
+  const slot=box('tileicon user-avatar',icon('person_outline'));
+  const sources=[u.custom_avatar_url,u.avatar_url].filter(Boolean);
+  function next(){
+    if(!sources.length)return;
+    const img=el('img',{alt:'',referrerpolicy:'no-referrer'});
+    img.onload=()=>slot.replaceChildren(img);
+    img.onerror=next;
+    img.src=sources.shift();
+  }
+  next();
+  return slot;
+}
+function editAvatar(u,refresh){
+  const file=el('input',{type:'file',accept:'image/jpeg,image/png,image/webp',hidden:''});
+  const canvas=el('canvas',{width:256,height:256});
+  const preview=box('avatar-preview',avatar(u));
+  const zoom=el('input',{type:'range',min:1,max:4,step:0.01,value:1,'aria-label':tr('缩放')});
+  const status=el('small',{'role':'status'},'JPG / PNG / WebP · ≤ 5 MB');
+  let image,x=0,y=0,drag,busy=false,version=0;
+  function draw(){
+    const scale=256/Math.min(image.width,image.height)*Number(zoom.value);
+    const w=image.width*scale,h=image.height*scale;
+    x=Math.max(128-w/2,Math.min(w/2-128,x));
+    y=Math.max(128-h/2,Math.min(h/2-128,y));
+    const ctx=canvas.getContext('2d');
+    ctx.clearRect(0,0,256,256);
+    ctx.drawImage(image,128-w/2+x,128-h/2+y,w,h);
+  }
+  canvas.onpointerdown=e=>{
+    canvas.setPointerCapture(e.pointerId);
+    drag={left:e.clientX,top:e.clientY,x,y};
+  };
+  canvas.onpointermove=e=>{
+    if(!drag||!canvas.hasPointerCapture(e.pointerId))return;
+    const ratio=256/canvas.getBoundingClientRect().width;
+    x=drag.x+(e.clientX-drag.left)*ratio;
+    y=drag.y+(e.clientY-drag.top)*ratio;
+    draw();
+  };
+  canvas.onlostpointercapture=()=>drag=null;
+  zoom.oninput=draw;
+  file.onchange=async()=>{
+    const blob=file.files[0];
+    if(!blob)return;
+    file.value='';
+    const current=++version;
+    save.hidden=zoom.hidden=true;
+    preview.replaceChildren(avatar(u));
+    status.textContent=tr('请选择不超过 5 MB 的 JPG、PNG 或 WebP 图片');
+    if(blob.size>5*1024*1024||!['image/jpeg','image/png','image/webp'].includes(blob.type))return;
+    const url=URL.createObjectURL(blob);
+    try{
+      const img=new Image();
+      img.src=url;
+      await img.decode();
+      if(current!==version||!dialog.open)return;
+      image=img;x=y=0;zoom.value=1;
+      draw();
+      preview.replaceChildren(canvas);
+      save.hidden=zoom.hidden=false;
+      status.textContent=tr('拖动调整位置，滑动缩放');
+    }catch{status.textContent=tr('图片无法读取')}finally{URL.revokeObjectURL(url)}
+  };
+  async function submit(reset){
+    if(busy)return;
+    busy=true;
+    controls.disabled=true;
+    try{
+      let data;
+      if(!reset){
+        const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+        if(!blob)throw Error(tr('图片无法读取'));
+        data=new FormData();
+        data.append('avatar',blob,'avatar.png');
+      }
+      u.custom_avatar_url=await post(reset?'user/avatar/remove':'user/avatar/upload',data);
+      refresh();
+      dialog.close();
+    }catch(error){
+      if(error.sessionExpired)dialog.close();
+      else status.textContent=error.message;
+    }finally{busy=false;controls.disabled=false}
+  }
+  const save=action(tr('保存头像'),()=>submit(false));
+  save.className='primary';
+  save.hidden=zoom.hidden=true;
+  const controls=el('fieldset',{},file,zoom,status,action(tr('选择图片'),()=>file.click()),save,
+    u.custom_avatar_url?action(tr('恢复邮箱头像'),()=>submit(true)):null,action(tr('取消'),()=>dialog.close()));
+  const dialog=el('dialog',{class:'mine-editor avatar-editor'},h(tr('更换头像')),preview,controls);
+  dialog.oncancel=e=>{if(busy)e.preventDefault()};
+  dialog.onclose=()=>dialog.remove();
+  document.body.append(dialog);
+  dialog.showModal();
+}
 async function account(){
   const [u,s]=await Promise.all([get('user/info'),get('user/getSubscribe')]);
   const deviceLink=rowLink('devices',tr('设备管理'),'devices_outlined');
   deviceOverview().then(data=>{
     if(data?.active_count!=null)deviceLink.lastElementChild.before(el('small',{},String(data.active_count)+(data.limit_known?' / '+(data.device_limit??tr('不限')):'')));
   }).catch(()=>{});
-  return [card(rowLink('profile',tr('账户信息'),'person_outline',u.email)),summary(s),el('small',{class:'sectionlabel'},tr('我的服务')),card(rowLink('orders',tr('订单记录'),'receipt_long_outlined'),deviceLink,rowLink('traffic',tr('流量明细'),'data_usage_outlined'),el('a',{class:'menurow',href:'#/wallet'},box('tileicon',icon('account_balance_wallet_outlined')),box('rowcopy',el('strong',{},tr('钱包余额'))),el('small',{},money(u.balance)),icon('chevron_right')),rowLink('docs',tr('文档中心'),'menu_book_outlined'),rowLink('gift',tr('礼品卡兑换'),'card_giftcard_outlined'))];
+  const profileLink=rowLink('profile',tr('账户信息'),'person_outline',u.email);
+  profileLink.firstElementChild.replaceWith(avatar(u));
+  return [card(profileLink),summary(s),el('small',{class:'sectionlabel'},tr('我的服务')),card(rowLink('orders',tr('订单记录'),'receipt_long_outlined'),deviceLink,rowLink('traffic',tr('流量明细'),'data_usage_outlined'),el('a',{class:'menurow',href:'#/wallet'},box('tileicon',icon('account_balance_wallet_outlined')),box('rowcopy',el('strong',{},tr('钱包余额'))),el('small',{},money(u.balance)),icon('chevron_right')),rowLink('docs',tr('文档中心'),'menu_book_outlined'),rowLink('gift',tr('礼品卡兑换'),'card_giftcard_outlined'))];
 }
 async function paged(path,draw,empty){
   const panel=card();
@@ -597,7 +694,7 @@ async function profile(){
   }
   function showEditor(editor){
     const dialog=el('dialog',{class:'mine-editor'},editor,action(tr('关闭'),()=>dialog.close()));
-    dialog.onclose=()=>{clearTimeout(timer);window.removeEventListener('message',ready);dialog.remove()};document.body.append(dialog);dialog.showModal();
+    dialog.onclose=()=>dialog.remove();document.body.append(dialog);dialog.showModal();
   }
   const password=action(tr('修改密码'),()=>showEditor(form(tr('修改密码'),
     [['old_password',tr('当前密码'),'password'],['new_password',tr('新密码'),'password'],['repeat',tr('确认新密码'),'password']],tr('保存密码'),async v=>{
@@ -630,8 +727,14 @@ async function profile(){
   });
   deletion.className='delete-account';
   password.className='menurow';password.prepend(icon('lock_outline'));password.append(icon('chevron_right'));
+  const changeAvatar=action(tr('更换头像'),()=>editAvatar(u,()=>{
+    changeAvatar.querySelector('.user-avatar').replaceWith(avatar(u));
+  }));
+  changeAvatar.className='menurow avatar-row';
+  changeAvatar.prepend(icon('person_outline'));
+  changeAvatar.append(avatar(u),icon('chevron_right'));
   return [card(box('mine-setting',icon('email_outlined'),el('strong',{},u.email))),reminders,
-    card(email,password),card(logoutButton()),deletion];
+    card(changeAvatar,email,password),card(logoutButton()),deletion];
 }
 async function docs(id){
   if(id){const v=await get('user/knowledge/fetch',{id});return card(h(v.title),await richText(v.body,v.title,'document'))}

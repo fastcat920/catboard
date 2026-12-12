@@ -656,6 +656,7 @@ CREATE TABLE `v2_ticket_message` (
 
 DROP TABLE IF EXISTS `v2_user`;
 CREATE TABLE `v2_user` (
+  `avatar_path` varchar(64) DEFAULT NULL,
                            `id` int(11) NOT NULL AUTO_INCREMENT,
                            `invite_user_id` int(11) DEFAULT NULL,
                            `telegram_id` bigint(20) DEFAULT NULL,

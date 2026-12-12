@@ -74,6 +74,10 @@ class AccountDeletionService
             $lockedUser->deletion_type = $type;
             $lockedUser->deletion_reason = $reason;
             $lockedUser->deleted_by_admin_id = $adminId;
+            if ($avatar = $lockedUser->avatar_path) {
+                $lockedUser->avatar_path = null;
+                DB::afterCommit(fn () => rescue(fn () => \Illuminate\Support\Facades\Storage::disk('local')->delete('avatars/' . $avatar)));
+            }
             $lockedUser->save();
 
             DB::table('v2_account_deletion_log')->insert([

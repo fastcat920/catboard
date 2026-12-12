@@ -52,8 +52,9 @@ async function fetchData(path,{method,body,query,token,language}){
   if(query) url.search=new URLSearchParams(query);
   const headers={Accept:'application/json','X-Locale':language};
   if(token&&path!=='guest/comm/config') headers.Authorization=token;
-  if(body) headers['Content-Type']='application/json';
-  const response=await fetch(url,{method,headers,signal:path==='guest/comm/config'?AbortSignal.timeout(5000):undefined,body:body&&JSON.stringify(body)});
+  const multipart=body instanceof FormData;
+  if(body&&!multipart) headers['Content-Type']='application/json';
+  const response=await fetch(url,{method,headers,signal:path==='guest/comm/config'?AbortSignal.timeout(5000):undefined,body:multipart?body:body&&JSON.stringify(body)});
   const result=await response.json().catch(()=>({}));
   const authFailure=response.status===401||(response.status===403&&expiredMessages.has(result.message));
   if(token&&path.startsWith('user/')&&authFailure){

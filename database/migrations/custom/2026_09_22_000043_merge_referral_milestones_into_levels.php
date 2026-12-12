@@ -11,15 +11,32 @@ class MergeReferralMilestonesIntoLevels extends Migration
     {
         if (!Schema::hasTable('v2_referral_level') || !Schema::hasTable('v2_referral_milestone')) return;
 
-        Schema::table('v2_referral_milestone', function (Blueprint $table) {
-            $table->dropUnique(['required_invites']);
-            $table->unsignedInteger('referral_level_id')->nullable()->after('id');
-            $table->unique('referral_level_id', 'referral_milestone_level_unique');
-        });
+        // SQL installs and Laravel migrations use different names for this key.
+        foreach (Schema::getIndexes('v2_referral_milestone') as $index) {
+            if ($index['unique'] && !$index['primary'] && $index['columns'] === ['required_invites']) {
+                Schema::table('v2_referral_milestone', function (Blueprint $table) use ($index) {
+                    $table->dropUnique($index['name']);
+                });
+            }
+        }
+        if (!Schema::hasColumn('v2_referral_milestone', 'referral_level_id')) {
+            Schema::table('v2_referral_milestone', function (Blueprint $table) {
+                $table->unsignedInteger('referral_level_id')->nullable()->after('id');
+            });
+        }
+        if (!Schema::hasIndex('v2_referral_milestone', 'referral_milestone_level_unique')) {
+            Schema::table('v2_referral_milestone', function (Blueprint $table) {
+                $table->unique('referral_level_id', 'referral_milestone_level_unique');
+            });
+        }
 
         DB::transaction(function () {
             $milestones = DB::table('v2_referral_milestone')->orderBy('required_invites')->orderBy('id')->get();
             foreach ($milestones as $milestone) {
+                if ($milestone->referral_level_id !== null
+                    && DB::table('v2_referral_level')->where('id', $milestone->referral_level_id)->exists()) {
+                    continue;
+                }
                 $level = DB::table('v2_referral_level')
                     ->where('required_invites', $milestone->required_invites)
                     ->where('required_revenue', 0)
@@ -74,7 +91,9 @@ class MergeReferralMilestonesIntoLevels extends Migration
         if (!Schema::hasTable('v2_referral_milestone') || !Schema::hasColumn('v2_referral_milestone', 'referral_level_id')) return;
 
         Schema::table('v2_referral_milestone', function (Blueprint $table) {
-            $table->dropUnique('referral_milestone_level_unique');
+            if (Schema::hasIndex('v2_referral_milestone', 'referral_milestone_level_unique')) {
+                $table->dropUnique('referral_milestone_level_unique');
+            }
             $table->dropColumn('referral_level_id');
             $table->unique('required_invites');
         });

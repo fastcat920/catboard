@@ -7,7 +7,7 @@ import {get,post,request,clearSession,invalidate,takeExpiryNotice} from './api.j
 const screen=document.querySelector('#screen'),heading=document.querySelector('#heading'),nav=document.querySelector('#nav');
 const pages={index:'FastCat',dashboard:tr('首页'),shop:tr('商店'),orders:tr('订单记录'),invite:tr('邀请'),account:tr('我的'),profile:tr('账户信息'),about:tr('关于'),traffic:tr('流量明细'),docs:tr('文档中心'),article:tr('文档详情'),gift:tr('礼品卡兑换'),coupons:tr('我的优惠券'),transfer:tr('划转到余额'),withdraw:tr('申请提现'),wallet:tr('钱包余额'),tickets:tr('工单'),ticket:tr('工单详情'),newticket:tr('新建工单'),devices:tr('设备管理'),plan:tr('确认订单'),order:tr('订单详情'),login:tr('账号登录'),register:tr('注册账号'),forget:tr('重置密码')};
 const roots=['dashboard','shop','invite','account'];
-const periods={month_price:tr('月付'),quarter_price:tr('季度'),half_year_price:tr('半年'),year_price:tr('一年'),two_year_price:tr('两年'),three_year_price:tr('三年'),onetime_price:tr('一次性')};
+const periods={month_price:tr('月付'),quarter_price:tr('季度'),half_year_price:tr('半年'),year_price:tr('年付'),two_year_price:tr('两年'),three_year_price:tr('三年'),onetime_price:tr('一次性')};
 const money=c=>'¥'+(Number(c||0)/100).toFixed(2);
 const gb=b=>Number((Math.max(0,b)/2**30).toFixed(2))+' GB';
 const date=t=>t?new Date(t*1000).toLocaleDateString(locale):tr('长期有效');
@@ -198,10 +198,9 @@ function periodOffer(plan,key){
   // Compare integer cents before rounding the displayed monthly equivalent.
   const monthly=Number(plan.active_flash_sales?.month_price?.final_amount??plan.month_price);
   const baseline=months>1&&plan.month_price!=null?monthly*months:0;
-  const saved=Math.max(0,baseline-price);
-  const rate=saved?Math.round(price*100/baseline):100;
+  const rate=baseline>price?Math.round(price*100/baseline):100;
   const badge=rate>0&&rate<100?(locale==='en-US'?(100-rate)+'% off':rate/10+'折'):'';
-  return {key,price,sale,average:months?Math.round(price/months):null,saved,badge};
+  return {key,price,sale,average:months?Math.round(price/months):null,badge};
 }
 async function shop(){
   const subscription=get('user/getSubscribe').catch(()=>null);
@@ -214,11 +213,12 @@ async function shop(){
     const best=offers.filter(o=>o.average!=null).sort((a,b)=>a.average-b.average)[0];
     const specs=[['cloud_outlined',tr('套餐流量'),planTraffic(v)],['speed_outlined',tr('速度限制'),v.speed_limit?v.speed_limit+' Mbps':tr('不限速')],['devices_outlined',tr('设备数量'),v.device_limit?v.device_limit+tr(' 台'):tr('无限制')]];
     const buy=link('plan/'+v.id+(coupon?'?coupon='+encodeURIComponent(coupon):''),[icon('shopping_cart'),tr('立即购买')],'btn primary buy');
-    const pricing=box('pricing',box('plan-price',el('span',{},'¥'),el('strong',{},money(price).slice(1)),el('small',{},'/ '+periods[key])));
-    if(sale)pricing.append(box('sale-label',el('del',{},money(v[key])),el('strong',{},sale.name||tr('限时活动')),sale.ends_at?el('small',{},date(sale.ends_at)):null));
+    const priceRow=box('plan-price',box('base-price',el('span',{},'¥'),el('strong',{},money(price).slice(1)),el('small',{},'/ '+periods[key])));
     if(best&&best.average<average){
-      pricing.append(el('small',{class:'best-month'},periods[best.key]+tr('低至 ')+money(best.average)+tr(' / 月')+(best.sale?' · '+tr('活动价格'):'')));
-    }else if(periodMonths[key]>1)pricing.append(el('small',{},money(average)+tr(' / 月')));
+      priceRow.append(el('small',{class:'best-month'},periods[best.key]+' '+money(best.average)+tr(' / 月')));
+    }
+    const pricing=box('pricing',priceRow);
+    if(sale)pricing.append(box('sale-label',el('del',{},money(v[key])),el('strong',{},sale.name||tr('限时活动')),sale.ends_at?el('small',{},date(sale.ends_at)):null));
     const tile=box('card shop-plan',box('plan-name',h(v.name)),
       pricing,box('specs',...specs.map(([glyph,label,value])=>el('div',{class:'spec'},icon(glyph),el('strong',{},value),el('small',{},label)))),
       v.content?await richText(v.content,v.name,'plan'):null,box('buy-slot',buy));
@@ -246,12 +246,11 @@ async function confirmPlan(id){
     input.checked=key===period;
     input.onchange=()=>{period=key;promotion='auto';price()};
     const offer=periodOffer(plan,key);
+    const compare=key!==choices[0][0]&&offer.average!=null;
     picker.append(el('label',{},input,
-      box('period-heading',el('span',{},name),offer.badge?el('small',{},offer.badge):null),
+      box('period-heading',el('span',{},name),compare&&offer.badge?el('small',{},offer.badge):null),
       el('strong',{},money(offer.price)),
-      offer.sale?el('small',{class:'period-sale'},tr('活动价格'),' ',el('del',{},money(plan[key]))):null,
-      offer.average!=null?el('small',{},money(offer.average)+tr(' / 月')):null,
-      offer.saved?el('small',{class:'period-saving'},tr('比月付节省 ')+money(offer.saved)):null));
+      compare?el('small',{},money(offer.average)+tr(' / 月')):null));
   }
   const summary=card(),checkout=box('checkout-bar'),container=box('purchase-stack',
     card(box('purchase-plan',box('tileicon',icon('workspace_premium')),box('rowcopy',h(plan.name),p(planTraffic(plan))))),

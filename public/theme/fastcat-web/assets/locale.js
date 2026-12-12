@@ -2,7 +2,7 @@ import {theme} from './theme.js';
 export const locale=(localStorage.getItem('fc.web.locale')||theme.default_language)==='en-US'?'en-US':'zh-CN';
 const en={
   '登录已过期，请重新登录':'Your session has expired. Please sign in again.',
-  '剩余流量':'Remaining data','当前套餐':'Current plan',' / 月':' / month','低至 ':' from ','比月付节省 ':'Save vs monthly ',
+  '剩余流量':'Remaining data','当前套餐':'Current plan',' / 月':' / month',
   '搜索文档':'Search guides','没有匹配的文档':'No matching guides','近 7 天':'Last 7 days',
   '暂时无法获取设备列表，请稍后重试。':'Could not load devices. Try again shortly.',
   "记住密码":"Remember password",
@@ -90,7 +90,7 @@ const en={
   "月付": "Monthly",
   "季度": "Quarterly",
   "半年": "Half-yearly",
-  "一年": "Yearly",
+  "年付": "Yearly",
   "两年": "Two years",
   "三年": "Three years",
   "一次性": "One-time",

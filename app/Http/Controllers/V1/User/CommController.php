@@ -58,12 +58,12 @@ class CommController extends Controller
             foreach (['iOS', 'Android', 'macOS', 'Windows', 'Linux', 'OpenWrt'] as $name) {
                 $key = strtolower($name);
                 $url = trim($settings["client_link_{$key}"] ?? '');
-                if (empty($settings["show_{$key}"]) || $url === '' || $url === 'https://github.com/xxx/releases/latest') {
+                if (empty($settings["show_{$key}"])) {
                     continue;
                 }
                 $clients[] = [
                     'name' => $name,
-                    'url' => $url,
+                    'url' => $url === 'https://github.com/xxx/releases/latest' ? '' : $url,
                     'version' => trim($settings["client_version_{$key}"] ?? ''),
                 ];
             }

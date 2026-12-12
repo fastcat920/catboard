@@ -103,7 +103,7 @@ class UserService
             if ($user->plan_id === NULL) return null;
             $user->plan = Plan::find($user->plan_id);
         }
-        if ($user->expired_at <= time() || $user->expired_at === NULL) return null;
+        if (!$user->plan || $user->expired_at === NULL || $user->expired_at <= time()) return null;
         // if reset method is not reset
         if ($user->plan->reset_traffic_method === 2) return null;
         switch (true) {
@@ -151,7 +151,7 @@ class UserService
     {
         if ($user->plan_id === NULL) return null;
         $plan = Plan::find($user->plan_id);
-        if ($user->expired_at <= time() || $user->expired_at === NULL) return null;
+        if (!$user->plan || $user->expired_at === NULL || $user->expired_at <= time()) return null;
         // if reset method is not reset
         if ($plan->reset_traffic_method === 2) return null;
         switch (true) {

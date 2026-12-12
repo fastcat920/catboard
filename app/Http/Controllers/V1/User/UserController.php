@@ -601,10 +601,7 @@ class UserController extends Controller
         }
         if ($user->plan_id) {
             $user['plan'] = Plan::find($user->plan_id);
-            if (!$user['plan']) {
-                abort(500, __('Subscription plan does not exist'));
-            }
-            ContentLocale::localize($user['plan'], ['name', 'content'], $request);
+            if ($user['plan']) ContentLocale::localize($user['plan'], ['name', 'content'], $request);
         }
 
         //统计在线设备

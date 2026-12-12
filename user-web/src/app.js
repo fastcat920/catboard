@@ -46,7 +46,7 @@ function modal(title,content){
   const close=action(tr('关闭'),()=>dialog.close()),dialog=el('dialog',{},h(title),p(content),close);
   dialog.addEventListener('close',()=>dialog.remove(),{once:true});document.body.append(dialog);dialog.showModal();
 }
-function summary(s){
+function summary(s={}){
   const used=Number(s.u||0)+Number(s.d||0),total=Number(s.transfer_enable||0),pct=total?Math.min(100,100*used/total):0;
   const body=card(h(s.plan?.name||tr('暂无套餐')));
   if(!s.plan){body.append(link('shop',[icon('shopping_cart_outlined'),tr('购买套餐')],'btn primary'));return body}
@@ -87,8 +87,8 @@ function downloadsCard(clients){
   const items=[];
   for(const client of clients){
     const url=webUrl(client.url);
-    if(!url)continue;
-    const guide=url.origin===location.origin && url.hash.match(/^#\/docs\/(\d+)$/);
+
+    const guide=url?.origin===location.origin && url.hash.match(/^#\/docs\/(\d+)$/);
     const label=guide?tr('安装指南'):tr('下载');
     const platform=client.name.toLowerCase();
     const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
@@ -97,9 +97,9 @@ function downloadsCard(clients){
     svg.setAttribute('aria-hidden','true');
     svg.append(use);
     const version=String(client.version||'').trim().replace(/^(?!v)(?=.)/i,'v');
-    items.push(el('a',{class:'client-download',href:guide?'#/article/'+guide[1]:url.href,
+    items.push(el(url?'a':'div',{class:'client-download',href:!url?null:guide?'#/article/'+guide[1]:url.href,
       target:guide?null:'_blank',rel:guide?null:'noopener noreferrer','aria-label':client.name+' '+version+' '+label},
-      box('client-icon '+platform,svg),el('strong',{},client.name),version?el('small',{},version):null));
+      box('client-icon '+platform,svg),el('strong',{},client.name),version?el('small',{},version):null,!url?el('small',{},tr('下载地址待配置')):null));
   }
   return items.length?card(h(tr('下载客户端')),box('download-grid',...items)):null;
 }
@@ -552,7 +552,7 @@ async function profile(){
   function logout(){clearSession();go('login')}
   function showEditor(editor){
     const dialog=el('dialog',{class:'mine-editor'},editor,action(tr('关闭'),()=>dialog.close()));
-    dialog.onclose=()=>dialog.remove();document.body.append(dialog);dialog.showModal();
+    dialog.onclose=()=>{window.removeEventListener('message',ready);dialog.remove()};document.body.append(dialog);dialog.showModal();
   }
   const password=action(tr('修改密码'),()=>showEditor(form(tr('修改密码'),
     [['old_password',tr('当前密码'),'password'],['new_password',tr('新密码'),'password'],['repeat',tr('确认新密码'),'password']],tr('保存密码'),async v=>{
@@ -839,9 +839,14 @@ function supportURL(){
     return url;
   }catch{return null}
 }
-function openSupport(){
+async function openSupport(){
   const url=supportURL();
   if(!url)return;
+  const popup=theme.customer_service_embed_mode==='popup'?window.open('about:blank','_blank'):null;
+  if(popup)popup.opener=null;
+  let visitor={};
+  try{if(sessionStorage.getItem('fc.web.auth'))visitor={email:(await get('user/info')).email}}
+  catch(error){popup?.close();throw error}
   const scopeKey='fc.support.owner:'+url.origin+':'+url.searchParams.get('appKey');
   let owner='guest';
   if(sessionStorage.getItem('fc.web.auth')){
@@ -850,14 +855,18 @@ function openSupport(){
   }
   const previous=sessionStorage.getItem(scopeKey);
   if(theme.customer_service_embed_mode==='popup'||(previous&&previous!==owner)){
-    window.open(url.href,'_blank','noopener,noreferrer');return;
+    const target=new URL(url);
+    if(visitor.email)target.hash=new URLSearchParams({email:visitor.email}).toString();
+    if(popup)popup.location.replace(target.href);else window.open(target.href,'_blank','noopener,noreferrer');return;
   }
   sessionStorage.setItem(scopeKey,owner);
   const frame=el('iframe',{src:url.href,title:tr('在线客服'),referrerpolicy:'origin'});
   const launch=el('a',{href:url.href,target:'_blank',rel:'noopener noreferrer'},tr('新窗口打开'));
   const dialog=el('dialog',{id:'support-dialog','aria-label':tr('在线客服')},box('sectiontitle',h(tr('在线客服')),launch,action(tr('关闭'),()=>dialog.close())),frame);
-  frame.onload=()=>frame.contentWindow?.postMessage({type:'fastcat:appearance',opened:true,language:locale,theme:document.documentElement.dataset.mode},url.origin);
-  dialog.onclose=()=>dialog.remove();document.body.append(dialog);dialog.showModal();
+  const sync=()=>frame.contentWindow?.postMessage({type:'fastcat:appearance',opened:true,visitor,language:locale,theme:document.documentElement.dataset.mode},url.origin);
+  const ready=event=>{if(event.source===frame.contentWindow&&event.origin===url.origin&&event.data?.type==='fastcat:ready')sync()};
+  window.addEventListener('message',ready);frame.onload=sync;
+  dialog.onclose=()=>{window.removeEventListener('message',ready);dialog.remove()};document.body.append(dialog);dialog.showModal();
 }
 let captchaScript;
 async function auth(page){

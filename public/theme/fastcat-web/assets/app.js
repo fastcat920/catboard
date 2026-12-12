@@ -847,19 +847,17 @@ async function openSupport(){
   let visitor={};
   try{if(sessionStorage.getItem('fc.web.auth'))visitor={email:(await get('user/info')).email,autoStart:true}}
   catch(error){popup?.close();throw error}
-  const scopeKey='fc.support.owner:'+url.origin+':'+url.searchParams.get('appKey');
   let owner='guest';
   if(sessionStorage.getItem('fc.web.auth')){
     owner=sessionStorage.getItem('fc.support.login');
     if(!owner){owner=Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');sessionStorage.setItem('fc.support.login',owner)}
   }
-  const previous=sessionStorage.getItem(scopeKey);
-  if(theme.customer_service_embed_mode==='popup'||(previous&&previous!==owner)){
+  url.searchParams.set('sessionScope',owner);
+  if(theme.customer_service_embed_mode==='popup'){
     const target=new URL(url);
     if(visitor.email)target.hash=new URLSearchParams({email:visitor.email,autoStart:'1'}).toString();
     if(popup)popup.location.replace(target.href);else window.open(target.href,'_blank','noopener,noreferrer');return;
   }
-  sessionStorage.setItem(scopeKey,owner);
   const frame=el('iframe',{src:url.href,title:tr('在线客服'),referrerpolicy:'origin'});
   const dialog=el('dialog',{id:'support-dialog','aria-label':tr('在线客服')},box('support-header',h(tr('在线客服')),action(tr('关闭'),()=>dialog.close())),frame);
   const sync=()=>frame.contentWindow?.postMessage({type:'fastcat:appearance',opened:true,visitor,language:locale,theme:document.documentElement.dataset.mode},url.origin);

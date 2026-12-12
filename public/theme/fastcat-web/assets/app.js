@@ -3,7 +3,7 @@ import {richText} from './rich-text.js';
 import {locale,tr} from './locale.js';
 document.documentElement.lang=locale;
 import {icons} from './icons.js';
-import {get,post,request,clearSession,invalidate} from './api.js';
+import {get,post,request,clearSession,invalidate,takeExpiryNotice} from './api.js';
 const screen=document.querySelector('#screen'),heading=document.querySelector('#heading'),nav=document.querySelector('#nav');
 const pages={index:'FastCat',dashboard:tr('首页'),shop:tr('商店'),orders:tr('订单记录'),invite:tr('邀请'),account:tr('我的'),profile:tr('账户信息'),about:tr('关于'),traffic:tr('流量明细'),docs:tr('文档中心'),article:tr('文档详情'),gift:tr('礼品卡兑换'),coupons:tr('我的优惠券'),transfer:tr('划转到余额'),withdraw:tr('申请提现'),wallet:tr('钱包余额'),tickets:tr('工单'),ticket:tr('工单详情'),newticket:tr('新建工单'),devices:tr('设备管理'),plan:tr('确认订单'),order:tr('订单详情'),login:tr('账号登录'),register:tr('注册账号'),forget:tr('重置密码')};
 const roots=['dashboard','shop','invite','account'];
@@ -26,7 +26,7 @@ const buttons=(...c)=>box('actions',...c),card=(...c)=>box('card',...c);
 function action(label,run){
   return el('button',{type:'button',onclick:async e=>{
     const b=e.currentTarget;b.disabled=true;b.setAttribute('aria-busy','true');
-    try{await run()}catch(error){modal(tr('操作失败'),error.message)}finally{b.disabled=false;b.removeAttribute('aria-busy')}
+    try{await run()}catch(error){if(!error.sessionExpired)modal(tr('操作失败'),error.message)}finally{b.disabled=false;b.removeAttribute('aria-busy')}
   }},label);
 }
 const go=page=>{location.hash='/'+page};
@@ -587,6 +587,10 @@ async function paged(path,draw,empty){
   }
   await load(1);return panel;
 }
+function logout(){clearSession();location.replace('#/login')}
+function logoutButton(){
+  return action(tr('退出登录'),async()=>{if(await ask(tr('确认退出登录？')))logout()});
+}
 async function profile(){
   const u=await get('user/info');
   const reminders=card(h(tr('通知设置')));
@@ -595,7 +599,6 @@ async function profile(){
     check.onchange=async()=>{check.disabled=true;try{await post('user/update',{[key]:Number(check.checked)})}catch(e){check.checked=!check.checked;modal(tr('保存失败'),e.message)}finally{check.disabled=false}};
     reminders.append(el('label',{class:'mine-setting'},icon(key==='remind_expire'?'event_available_outlined':'data_usage_outlined'),el('span',{},label),check));
   }
-  function logout(){clearSession();go('login')}
   function showEditor(editor){
     const dialog=el('dialog',{class:'mine-editor'},editor,action(tr('关闭'),()=>dialog.close()));
     dialog.onclose=()=>{clearTimeout(timer);window.removeEventListener('message',ready);dialog.remove()};document.body.append(dialog);dialog.showModal();
@@ -632,7 +635,7 @@ async function profile(){
   deletion.className='delete-account';
   password.className='menurow';password.prepend(icon('lock_outline'));password.append(icon('chevron_right'));
   return [card(box('mine-setting',icon('email_outlined'),el('strong',{},u.email))),reminders,
-    card(email,password),card(action(tr('退出登录'),async()=>{if(await ask(tr('确认退出登录？')))logout()})),deletion];
+    card(email,password),card(logoutButton()),deletion];
 }
 async function docs(id){
   if(id){const v=await get('user/knowledge/fetch',{id});return card(h(v.title),await richText(v.body,v.title,'document'))}
@@ -1034,6 +1037,7 @@ async function auth(page){
   }
   if(register&&needsCode){fields.email_code.control.append(send);send.onclick=sendCode}
   if(forgot){change.onclick=()=>{resetting=false;fields.email_code.input.value='';error.textContent='';notice.textContent='';updateStep();email.focus()};updateStep()}
+  if(login&&takeExpiryNotice())notice.textContent=tr('登录已过期，请重新登录');
   f.append(notice,error,submit);
   if(forgot)f.append(change);
   f.onsubmit=async e=>{
@@ -1073,7 +1077,8 @@ async function render(){
   }
   const guest=['login','register','forget'].includes(page);
   if(page!=='index'&&!guest&&!sessionStorage.getItem('fc.web.auth')){go('login');return}
-  document.querySelector('dialog.mine-editor')?.close();
+  if(page==='login')document.querySelectorAll('dialog[open]').forEach(dialog=>dialog.close());
+  else document.querySelector('dialog.mine-editor')?.close();
   document.body.classList.toggle('landing-page',page==='index');
   document.body.classList.toggle('auth-page',guest);
   if(screen.dataset.page!==page)window.scrollTo(0,0);
@@ -1099,8 +1104,9 @@ async function render(){
   try{const content=guest?await auth(page):await routes[page](decodeURIComponent(id||''));
     if(revision===current){screen.replaceChildren(...[content].flat().filter(Boolean));renderedView=view}
   }catch(e){
-    if(revision!==current)return;
-    const failure=box('load-error',p(e.message),action(tr('重试'),()=>{invalidate();return render()}));
+    if(revision!==current||e.sessionExpired)return;
+    const retry=action(tr('重试'),()=>{invalidate();return render()});
+    const failure=box('load-error',p(e.message),page==='account'||page==='profile'?buttons(retry,logoutButton()):retry);
     if(retained)screen.prepend(failure);else screen.replaceChildren(failure);
   }
 }

@@ -32,6 +32,19 @@ export async function request(path,{method='GET',body,query,fresh=false}={}){
     return result;
   }finally{if(pending.get(key)===work)pending.delete(key)}
 }
+// The user middleware returns localized 403s for expired credentials.
+const expiredMessages=new Set([
+  'Unauthenticated.',
+  '未登录或登录已过期，请重新登录',
+  'You are not signed in or your session has expired',
+  'You are not signed in or your session has expired. Please sign in again.'
+]);
+let expired=false;
+export function takeExpiryNotice(){
+  const value=expired;
+  expired=false;
+  return value;
+}
 async function fetchData(path,{method,body,query,token,language}){
   const url=new URL('/api/v1/'+path,location.origin);
   if(query) url.search=new URLSearchParams(query);
@@ -40,8 +53,15 @@ async function fetchData(path,{method,body,query,token,language}){
   if(body) headers['Content-Type']='application/json';
   const response=await fetch(url,{method,headers,signal:path==='guest/comm/config'?AbortSignal.timeout(5000):undefined,body:body&&JSON.stringify(body)});
   const result=await response.json().catch(()=>({}));
-  if(token===(sessionStorage.getItem('fc.web.auth')||'')&&(response.status===401||response.status===403&&result.message==='Unauthenticated.')){
-    clearSession();location.hash='/login';
+  const authFailure=response.status===401||(response.status===403&&expiredMessages.has(result.message));
+  if(token&&path.startsWith('user/')&&authFailure){
+    // Only the first failure for the current login may redirect.
+    if(token===sessionStorage.getItem('fc.web.auth')){
+      clearSession();
+      expired=true;
+      location.replace('#/login');
+    }
+    throw Object.assign(Error(result.message||'Unauthenticated.'),{status:response.status,sessionExpired:true});
   }
   if(!response.ok) throw Object.assign(Error(result.message||'请求失败，请重试'),{status:response.status});
   return result;

@@ -731,8 +731,8 @@ async function profile(){
     changeAvatar.querySelector('.user-avatar').replaceWith(avatar(u));
   }));
   changeAvatar.className='menurow avatar-row';
-  changeAvatar.prepend(icon('person_outline'));
-  changeAvatar.append(avatar(u),icon('chevron_right'));
+  changeAvatar.prepend(avatar(u));
+  changeAvatar.append(icon('chevron_right'));
   return [card(box('mine-setting',icon('email_outlined'),el('strong',{},u.email))),reminders,
     card(changeAvatar,email,password),card(logoutButton()),deletion];
 }

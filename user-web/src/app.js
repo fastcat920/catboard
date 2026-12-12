@@ -1136,6 +1136,22 @@ const brandLogo=document.querySelector('.site-brand img');
 document.querySelector('.site-brand span').textContent=siteName;
 if(Number(theme.show_logo)===0)brandLogo.remove();
 else if(siteLogo&&webUrl(siteLogo))brandLogo.src=siteLogo;
+function chatBrowser(ua){
+  // Embedded and Chromium-based browsers also include Chrome/Safari tokens.
+  for(const [name,pattern] of [
+    ['WeChat',/MicroMessenger\/([\d.]+)/i],
+    ['Edge',/Edg(?:e|A|iOS)?\/([\d.]+)/i],
+    ['Opera',/OP(?:R|iOS)\/([\d.]+)/i],
+    ['Samsung Internet',/SamsungBrowser\/([\d.]+)/i],
+    ['Firefox',/(?:Firefox|FxiOS)\/([\d.]+)/i],
+    ['Android WebView',/; wv\).*Chrome\/([\d.]+)/i],
+    ['Chrome',/(?:Chrome|CriOS)\/([\d.]+)/i],
+    ['Safari',/Version\/([\d.]+).*Safari\//i]
+  ]){
+    const match=ua.match(pattern);
+    if(match)return name+' '+match[1];
+  }
+}
 function chatProfile(user,sub){
   const profile={};
   const numeric=value=>(typeof value==='number'||typeof value==='string'&&value.trim()!=='')&&Number.isFinite(Number(value));
@@ -1145,7 +1161,7 @@ function chatProfile(user,sub){
     /CrOS/.test(ua)?'ChromeOS':/Linux/.test(ua)?'Linux':undefined;
   // Explicit allowlist: never forward credentials or the subscription URL.
   const fields={
-    os,client_version:user.client_version,plan_name:sub?.plan?.name,
+    os,client_version:chatBrowser(ua),plan_name:sub?.plan?.name,
     user_ip:user.user_ip??user.ip,user_ip_region:user.user_ip_region??user.ip_region,
     user_ip_isp:user.user_ip_isp??user.ip_isp
   };
@@ -1172,6 +1188,7 @@ function bindChatVisitor(script,frame,url){
   let defaults={};
   try{defaults=JSON.parse(script.dataset.visitor||'{}')}catch{}
   const {email,autoStart,...visitor}=defaults||{};
+  if(visitor.profile)delete visitor.profile.browser;
   const opened=()=>launcher.getAttribute('aria-expanded')==='true';
   let ready=false,generation=0;
   async function identify(){

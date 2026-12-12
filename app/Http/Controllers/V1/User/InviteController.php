@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\V1\User;
 
 use App\Http\Controllers\Controller;
+use App\Models\ClientRemoteConfig;
 use App\Models\CommissionLog;
 use App\Models\CommissionLedger;
 use App\Models\InviteCode;
@@ -172,9 +173,14 @@ class InviteController extends Controller
             //可用佣金
             (int)$user->commission_balance
         ];
+        $published = Schema::hasTable('v2_client_config')
+            ? ClientRemoteConfig::where('status', 'published')->orderByDesc('config_version')->first(['content_json'])
+            : null;
         return response([
             'data' => [
                 'codes' => $codes,
+                'invite_domain' => $published ? ($published->content['contact']['invite_domain'] ?? null) : null,
+                'site_url' => config('v2board.app_url'),
                 'stat' => $stat,
             ]
         ]);

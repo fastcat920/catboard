@@ -92,11 +92,14 @@ class AuthService
     {
         $cacheKey = CacheKey::get("USER_SESSIONS", $this->user->id);
         $sessions = (array)Cache::get($cacheKey, []);
+        if (!is_string($sessionId) || !isset($sessions[$sessionId])) return false;
+        $authData = $sessions[$sessionId]['auth_data'] ?? null;
         unset($sessions[$sessionId]);
         if (!Cache::put(
             $cacheKey,
             $sessions
         )) return false;
+        if ($authData) Cache::forget($authData);
         return true;
     }
 

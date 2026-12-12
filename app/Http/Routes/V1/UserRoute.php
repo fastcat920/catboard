@@ -32,6 +32,9 @@ class UserRoute
             $router->post('/getQuickLoginUrl', 'V1\\User\\UserController@getQuickLoginUrl');
             $router->get ('/getActiveSession', 'V1\\User\\UserController@getActiveSession');
             $router->post('/removeActiveSession', 'V1\\User\\UserController@removeActiveSession');
+            $router->get('/panel/devices', 'V1\\User\\PanelDeviceController@index');
+            $router->get('/panel/devices/overview', 'V1\\User\\PanelDeviceController@overview');
+            $router->delete('/panel/devices/{device}', 'V1\\User\\PanelDeviceController@remove')->where('device', '[A-Za-z0-9_-]+');
             // Order
             $router->post('/order/save', 'V1\\User\\OrderController@save');
             $router->post('/order/preview', 'V1\\User\\OrderController@preview');
@@ -67,6 +70,8 @@ class UserRoute
             $router->get ('/telegram/getBotInfo', 'V1\\User\\TelegramController@getBotInfo');
             // Comm
             $router->get ('/comm/config', 'V1\\User\\CommController@config');
+            $router->get ('/comm/downloads', 'V1\\User\\CommController@downloads');
+            $router->get ('/comm/support', 'V1\\User\\CommController@support');
             $router->Post('/comm/getStripePublicKey', 'V1\\User\\CommController@getStripePublicKey');
             // Knowledge
             $router->get ('/knowledge/fetch', 'V1\\User\\KnowledgeController@fetch');

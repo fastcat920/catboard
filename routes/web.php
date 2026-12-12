@@ -93,6 +93,7 @@ Route::get('/' . $securePath . '/{path?}', function () use ($securePath) {
     ];
 
     return view('admin-next', [
+        'logo' => $settings['logo'],
         'title' => config('v2board.app_name', 'V2Board'),
         'version' => config('app.version'),
         'settings_json' => json_encode(

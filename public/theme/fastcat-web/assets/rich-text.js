@@ -18,7 +18,7 @@ body>:first-child{margin-top:0}body>:last-child{margin-bottom:0}
 export async function richText(content,title,kind){
   const rawPlan=kind==='plan' && /<[a-z][^>]*>/i.test(content);
   if(!rawPlan&&!markdown){
-    await import('./markdown-it.js');
+    await import('./markdown-it.js?v=70fe17bd06c7fa81');
     markdown??=globalThis.markdownit({html:true,breaks:true,linkify:true});
   }
   const template=document.createElement('template');

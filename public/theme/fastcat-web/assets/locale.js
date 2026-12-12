@@ -1,4 +1,4 @@
-import {theme} from './theme.js';
+import {theme} from './theme.js?v=45d2c0e759bc499e';
 export const locale=(localStorage.getItem('fc.web.locale')||theme.default_language)==='en-US'?'en-US':'zh-CN';
 const en={
   '登录已过期，请重新登录':'Your session has expired. Please sign in again.',

@@ -1,9 +1,9 @@
-import {theme,siteLogo,siteName} from './theme.js';
-import {richText} from './rich-text.js';
-import {locale,tr} from './locale.js';
+import {theme,siteLogo,siteName} from './theme.js?v=45d2c0e759bc499e';
+import {richText} from './rich-text.js?v=a2d327730867d29e';
+import {locale,tr} from './locale.js?v=69bb4c575c9ad0ca';
 document.documentElement.lang=locale;
-import {icons} from './icons.js';
-import {get,post,request,clearSession,invalidate,takeExpiryNotice} from './api.js';
+import {icons} from './icons.js?v=6a70a869a2edd967';
+import {get,post,request,clearSession,invalidate,takeExpiryNotice} from './api.js?v=4f8d6bca00a78021';
 const screen=document.querySelector('#screen'),heading=document.querySelector('#heading'),nav=document.querySelector('#nav');
 const pages={index:'FastCat',dashboard:tr('首页'),shop:tr('商店'),orders:tr('订单记录'),invite:tr('邀请'),account:tr('我的'),profile:tr('账户信息'),about:tr('关于'),traffic:tr('流量明细'),docs:tr('文档中心'),article:tr('文档详情'),gift:tr('礼品卡兑换'),coupons:tr('我的优惠券'),transfer:tr('划转到余额'),withdraw:tr('申请提现'),wallet:tr('钱包余额'),tickets:tr('工单'),ticket:tr('工单详情'),newticket:tr('新建工单'),devices:tr('设备管理'),plan:tr('确认订单'),order:tr('订单详情'),login:tr('账号登录'),register:tr('注册账号'),forget:tr('重置密码')};
 const roots=['dashboard','shop','invite','account'];
@@ -413,7 +413,7 @@ async function order(no){
         const res=await request('user/order/checkout',{method:'POST',body:{trade_no:no,method:free?0:Number(selected.id)}});
         if(res.type===-1||res.type===2)return render();
         if(res.type===0){
-          const {QrCode,Ecc}=await import('./qrcode.js');
+          const {QrCode,Ecc}=await import('./qrcode.js?v=54db6a75a54395a5');
           const qr=QrCode.encodeText(res.data,Ecc.MEDIUM),scale=6,size=(qr.size+8)*scale;
           const canvas=el('canvas',{width:size,height:size,'aria-label':tr('支付二维码')});
           const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,size,size);ctx.fillStyle='#000';

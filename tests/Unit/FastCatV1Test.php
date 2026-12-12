@@ -7,7 +7,7 @@ use Tests\TestCase;
 
 class FastCatV1Test extends TestCase
 {
-    public function testItRemovesBuiltInAutomaticGroupsAndTheirReferences()
+    public function testItKeepsAutoSelectionAndRemovesOnlyBuiltInFallback()
     {
         $config = [
             'proxy-groups' => [
@@ -20,9 +20,10 @@ class FastCatV1Test extends TestCase
 
         $filtered = FastCatV1::removeHiddenProxyGroups($config);
 
-        $this->assertSame(['FastCat', '香港'], array_column($filtered['proxy-groups'], 'name'));
-        $this->assertSame(['香港', '日本'], $filtered['proxy-groups'][0]['proxies']);
-        $this->assertSame(['香港｜主入口', '香港｜备用1'], $filtered['proxy-groups'][1]['proxies']);
+        $this->assertSame(['FastCat', '自动选择', '香港'], array_column($filtered['proxy-groups'], 'name'));
+        $this->assertSame(['自动选择', '香港', '日本'], $filtered['proxy-groups'][0]['proxies']);
+        $this->assertSame($config['proxy-groups'][1], $filtered['proxy-groups'][1]);
+        $this->assertSame(['香港｜主入口', '香港｜备用1'], $filtered['proxy-groups'][2]['proxies']);
     }
 
     public function testItLeavesAConfigWithoutProxyGroupsUnchanged()

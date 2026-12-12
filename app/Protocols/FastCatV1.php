@@ -12,7 +12,7 @@ class FastCatV1 extends ClashMeta
 
     private $fcnUuid;
 
-    private const HIDDEN_PROXY_GROUPS = ['自动选择', '故障转移'];
+    private const HIDDEN_PROXY_GROUPS = ['故障转移'];
 
     public function __construct($user, $servers, bool $supportsAuto = false, ?string $device = null, bool $managedV2 = false, bool $transportModes = false, bool $supportsFCN = false, bool $supportsFCNPinning = false)
     {

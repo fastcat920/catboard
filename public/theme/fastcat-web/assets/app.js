@@ -845,7 +845,7 @@ async function openSupport(){
   const popup=theme.customer_service_embed_mode==='popup'?window.open('about:blank','_blank'):null;
   if(popup)popup.opener=null;
   let visitor={};
-  try{if(sessionStorage.getItem('fc.web.auth'))visitor={email:(await get('user/info')).email}}
+  try{if(sessionStorage.getItem('fc.web.auth'))visitor={email:(await get('user/info')).email,autoStart:true}}
   catch(error){popup?.close();throw error}
   const scopeKey='fc.support.owner:'+url.origin+':'+url.searchParams.get('appKey');
   let owner='guest';
@@ -856,13 +856,12 @@ async function openSupport(){
   const previous=sessionStorage.getItem(scopeKey);
   if(theme.customer_service_embed_mode==='popup'||(previous&&previous!==owner)){
     const target=new URL(url);
-    if(visitor.email)target.hash=new URLSearchParams({email:visitor.email}).toString();
+    if(visitor.email)target.hash=new URLSearchParams({email:visitor.email,autoStart:'1'}).toString();
     if(popup)popup.location.replace(target.href);else window.open(target.href,'_blank','noopener,noreferrer');return;
   }
   sessionStorage.setItem(scopeKey,owner);
   const frame=el('iframe',{src:url.href,title:tr('在线客服'),referrerpolicy:'origin'});
-  const launch=el('a',{href:url.href,target:'_blank',rel:'noopener noreferrer'},tr('新窗口打开'));
-  const dialog=el('dialog',{id:'support-dialog','aria-label':tr('在线客服')},box('sectiontitle',h(tr('在线客服')),launch,action(tr('关闭'),()=>dialog.close())),frame);
+  const dialog=el('dialog',{id:'support-dialog','aria-label':tr('在线客服')},box('support-header',h(tr('在线客服')),action(tr('关闭'),()=>dialog.close())),frame);
   const sync=()=>frame.contentWindow?.postMessage({type:'fastcat:appearance',opened:true,visitor,language:locale,theme:document.documentElement.dataset.mode},url.origin);
   const ready=event=>{if(event.source===frame.contentWindow&&event.origin===url.origin&&event.data?.type==='fastcat:ready')sync()};
   window.addEventListener('message',ready);frame.onload=sync;
@@ -882,6 +881,10 @@ async function auth(page){
   shell.append(back,box('auth-heading',login?el('img',{src:new URL('./logo.png',import.meta.url).href,alt:'',width:64,height:64}):null,el('h1',{},title),intro),f);
   const error=el('p',{class:'auth-error',role:'alert'}),notice=el('p',{class:'auth-notice',role:'status'});
   const submit=el('button',{type:'submit',class:'primary auth-submit'},pages[page]);
+  if(login&&supportURL()){
+    const support=action([icon('headset_mic_outlined'),tr('在线客服')],openSupport);
+    support.className='auth-support';shell.append(support);
+  }
   const fields={};
   function field(name,label,glyph,type,autocomplete,required=true){
     const input=el('input',{id:'auth-'+name,name,type,autocomplete,required:required?'':null,placeholder:label});

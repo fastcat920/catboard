@@ -560,6 +560,14 @@ class UserController extends Controller
         $user['custom_avatar_url'] = $user->avatar_path ? '/api/v1/guest/avatar/' . $user->avatar_path : null;
         unset($user['avatar_path']);
         $user['avatar_url'] = 'https://cravatar.cn/avatar/' . md5($user->email) . '?s=64&d=identicon';
+        // Use the configured panel origin, never the device gateway's Host header.
+        $origin = rtrim((string) (config('v2board.app_url') ?: config('app.url')), '/');
+        $user['public_avatar_url'] = $user['custom_avatar_url']
+            && filter_var($origin, FILTER_VALIDATE_URL)
+            && parse_url($origin, PHP_URL_SCHEME) === 'https'
+            && !array_intersect(['user', 'pass', 'path', 'query', 'fragment'], array_keys(parse_url($origin)))
+            ? $origin . $user['custom_avatar_url']
+            : null;
         return response([
             'data' => $user
         ]);

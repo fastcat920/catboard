@@ -566,7 +566,7 @@ async function tickets(id){
 }
 function avatar(u){
   const slot=box('tileicon user-avatar',icon('person_outline'));
-  const sources=[u.custom_avatar_url,u.avatar_url].filter(Boolean);
+  const sources=[...new Set([u.public_avatar_url,u.custom_avatar_url,u.avatar_url].filter(Boolean))];
   function next(){
     if(!sources.length)return;
     const img=el('img',{alt:'',referrerpolicy:'no-referrer'});
@@ -641,6 +641,7 @@ function editAvatar(u,refresh){
         data.append('avatar',blob,'avatar.png');
       }
       u.custom_avatar_url=await post(reset?'user/avatar/remove':'user/avatar/upload',data);
+      u.public_avatar_url=null;
       refresh();
       dialog.close();
     }catch(error){
@@ -1306,6 +1307,12 @@ function bindChatVisitor(script,frame,url){
       const address=user?.email?.trim();
       if(!address)return;
       const profile={...visitor.profile,...chatProfile(user,sub)};
+      const image=user.public_avatar_url||(user.custom_avatar_url
+        ? new URL(user.custom_avatar_url,location.origin).href
+        : user.avatar_url);
+      if(image?.startsWith('https://')&&image.length<=500){
+        profile.custom={...profile.custom,avatar_url:image};
+      }
       const payload=JSON.stringify({...visitor,profile,autoStart:true});
       if(script.dataset.email!==address)script.dataset.email=address;
       if(script.dataset.visitor!==payload)script.dataset.visitor=payload;

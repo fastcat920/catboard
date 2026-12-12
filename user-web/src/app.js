@@ -139,7 +139,7 @@ function landing(){
   const artwork=el('div',{class:'landing-art','aria-hidden':'true'},
     el('div',{class:'landing-emblem'},el('img',{src:new URL('./logo.png',import.meta.url).href,alt:''})));
   return el('section',{class:'landing-hero'},artwork,box('landing-copy',
-    el('span',{class:'landing-wordmark',lang:'en'},'FastCat'),title,description,
+    title,description,
     box('landing-links',enter,member?null:link('register',tr('注册账号'),'landing-register'))));
 }
 async function clientDownloads(){
@@ -914,6 +914,17 @@ async function auth(page){
   };
   if(forgot)makeCode();
   const password=field('password',tr(forgot?'新密码':'密码'),'lock_outline','password',login?'current-password':'new-password');
+  const remember=el('input',{type:'checkbox',id:'remember-login'});
+  if(login){
+    try{
+      const saved=JSON.parse(localStorage.getItem('fc.web.remembered-login')||'null');
+      if(saved&&typeof saved.email==='string'&&typeof saved.password==='string'){
+        email.value=saved.email;password.value=saved.password;remember.checked=true;
+      }
+    }catch{localStorage.removeItem('fc.web.remembered-login')}
+    remember.onchange=()=>{if(!remember.checked)localStorage.removeItem('fc.web.remembered-login')};
+    f.append(el('label',{class:'terms remember-login',for:'remember-login'},remember,tr('记住密码')));
+  }
   let repeat;
   if(!login){password.minLength=8;repeat=field('repeat',tr('确认密码'),'lock_outline','password','new-password')}
   if(register&&needsCode)makeCode();
@@ -984,6 +995,10 @@ async function auth(page){
       if(needsCode)data.email_code=fields.email_code.input.value.trim();
       if(register){data.invite_code=fields.invite_code.input.value.trim();Object.assign(data,captcha())}
       const result=await post('passport/auth/'+page,data);
+      if(login&&result?.auth_data){
+        if(remember.checked)localStorage.setItem('fc.web.remembered-login',JSON.stringify({email:data.email,password:data.password}));
+        else localStorage.removeItem('fc.web.remembered-login');
+      }
       if(result?.auth_data){sessionStorage.removeItem('fc.support.login');sessionStorage.setItem('fc.web.auth',result.auth_data);go('dashboard')}else go('login');
     }catch(e){error.textContent=e.message}finally{submit.disabled=false;if(widget!=null)window.grecaptcha.reset(widget)}
   };

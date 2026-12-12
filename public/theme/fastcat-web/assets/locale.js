@@ -1,6 +1,7 @@
 import {theme} from './theme.js';
 export const locale=(localStorage.getItem('fc.web.locale')||theme.default_language)==='en-US'?'en-US':'zh-CN';
 const en={
+  "记住密码":"Remember password",
   "下载地址待配置":"Download link coming soon",
   "新窗口打开":"Open in new window",
   "最终金额以订单为准，创建后可在订单记录继续支付。":"The final amount is shown on the order. You can resume payment from Orders.",

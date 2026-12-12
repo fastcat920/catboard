@@ -10,15 +10,26 @@ class AddCouponEmailNotifications extends Migration
     public function up()
     {
         Schema::table('v2_coupon_template', function (Blueprint $table) {
-            $table->boolean('email_notify_enabled')->default(true)->after('enabled');
+            if (!Schema::hasColumn('v2_coupon_template', 'email_notify_enabled')) {
+                $table->boolean('email_notify_enabled')->default(true)->after('enabled');
+            }
         });
+        $initialNotifications = !Schema::hasColumn('v2_user_coupon', 'notification_status');
         Schema::table('v2_user_coupon', function (Blueprint $table) {
-            $table->string('notification_status', 20)->default('pending')->index()->after('revoke_reason');
-            $table->unsignedTinyInteger('notification_attempts')->default(0)->after('notification_status');
-            $table->unsignedInteger('notification_sent_at')->nullable()->after('notification_attempts');
-            $table->text('notification_error')->nullable()->after('notification_sent_at');
+            if (!Schema::hasColumn('v2_user_coupon', 'notification_status')) {
+                $table->string('notification_status', 20)->default('pending')->index()->after('revoke_reason');
+            }
+            if (!Schema::hasColumn('v2_user_coupon', 'notification_attempts')) {
+                $table->unsignedTinyInteger('notification_attempts')->default(0)->after('notification_status');
+            }
+            if (!Schema::hasColumn('v2_user_coupon', 'notification_sent_at')) {
+                $table->unsignedInteger('notification_sent_at')->nullable()->after('notification_attempts');
+            }
+            if (!Schema::hasColumn('v2_user_coupon', 'notification_error')) {
+                $table->text('notification_error')->nullable()->after('notification_sent_at');
+            }
         });
-        DB::table('v2_user_coupon')->update(['notification_status' => 'disabled']);
+        if ($initialNotifications) DB::table('v2_user_coupon')->update(['notification_status' => 'disabled']);
     }
 
     public function down()

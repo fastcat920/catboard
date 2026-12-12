@@ -9,7 +9,9 @@ class FreezeClientConfigPublication extends Migration
     public function up()
     {
         Schema::table('v2_client_config', function (Blueprint $table) {
-            $table->longText('publication_payload')->nullable();
+            if (!Schema::hasColumn('v2_client_config', 'publication_payload')) {
+                $table->longText('publication_payload')->nullable();
+            }
         });
     }
 

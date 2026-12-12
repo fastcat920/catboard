@@ -9,7 +9,9 @@ class AddTrafficResetHold extends Migration
     public function up()
     {
         Schema::table('v2_user', function (Blueprint $table) {
-            $table->unsignedInteger('traffic_reset_not_before')->nullable();
+            if (!Schema::hasColumn('v2_user', 'traffic_reset_not_before')) {
+                $table->unsignedInteger('traffic_reset_not_before')->nullable();
+            }
         });
     }
 

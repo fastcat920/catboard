@@ -9,7 +9,9 @@ class AddSiteToCloudAccounts extends Migration
     public function up()
     {
         Schema::table('v2_cloud_account', function (Blueprint $table) {
-            $table->string('site', 24)->default('china')->after('provider')->index();
+            if (!Schema::hasColumn('v2_cloud_account', 'site')) {
+                $table->string('site', 24)->default('china')->after('provider')->index();
+            }
         });
     }
 

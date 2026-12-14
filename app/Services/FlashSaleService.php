@@ -19,10 +19,17 @@ class FlashSaleService
 
     public function match(User $user, int $planId, string $period, int $amount, int $orderType): ?FlashSaleCampaign
     {
-        if (!Schema::hasTable('v2_flash_sale_campaign') || !Schema::hasColumn('v2_order', 'flash_sale_campaign_id')) return null;
+        [$campaigns, $usage] = $this->pricingContext($user);
+        return $this->matchFrom($campaigns, $usage, $planId, $period, $amount, $orderType);
+    }
+
+    public function pricingContext(User $user): array
+    {
+        $campaigns = $this->activeCampaigns();
+        if ($campaigns->isEmpty() || !Schema::hasColumn('v2_order', 'flash_sale_campaign_id')) return [collect(), collect()];
         $usage = Order::where('user_id', $user->id)->where('status', 3)->whereNotNull('flash_sale_campaign_id')
             ->selectRaw('flash_sale_campaign_id, COUNT(*) as aggregate')->groupBy('flash_sale_campaign_id')->pluck('aggregate', 'flash_sale_campaign_id');
-        return $this->matchFrom($this->activeCampaigns(), $usage, $planId, $period, $amount, $orderType);
+        return [$campaigns, $usage];
     }
 
     public function matchFrom($campaigns, $usage, int $planId, string $period, int $amount, int $orderType): ?FlashSaleCampaign

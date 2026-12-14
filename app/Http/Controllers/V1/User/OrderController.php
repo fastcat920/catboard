@@ -46,16 +46,57 @@ class OrderController extends Controller
             'total_amount' => $planAmount,
         ]);
         (new OrderService($order))->setOrderType($user);
+        $wallet = $couponService->previewWallet($user);
+        $rate = app(\App\Services\ReferralProgramService::class)->memberDiscountRate($user);
+        [$campaigns, $usage] = $flashSaleService->pricingContext($user);
+        $quote = function (Order $candidate, int $original, bool $other) use (
+            $user, $campaigns, $usage, $couponService, $flashSaleService, $request, $wallet, $rate
+        ) {
+            $sale = $flashSaleService->matchFrom($campaigns, $usage, (int)$candidate->plan_id,
+                $candidate->period, (int)$candidate->total_amount, (int)$candidate->type);
+            return $this->quotePeriod($candidate, $original, $user, $sale, $couponService,
+                $flashSaleService, $request, $wallet, $rate, $other);
+        };
+        $result = $quote(clone $order, $planAmount, false);
+        $periods = ['month_price','quarter_price','half_year_price','year_price','two_year_price','three_year_price','onetime_price'];
+        if ($request->boolean('include_period_quotes') && in_array($order->period, $periods, true)) {
+            $result['period_quotes'] = [];
+            foreach ($periods as $period) {
+                if ($plan[$period] === null) continue;
+                $original = (int)$plan[$period];
+                $row = $result;
+                if ($period !== $order->period) {
+                    // Regular billing periods share order type and old-plan credit.
+                    $candidate = clone $order;
+                    $candidate->period = $period;
+                    $candidate->total_amount = max(0, $original - (int)$order->surplus_amount);
+                    $candidate->refund_amount = max(0, (int)$order->surplus_amount - $original);
+                    $row = $quote($candidate, $original, true);
+                }
+                $result['period_quotes'][$period] = [
+                    'original_amount' => $original,
+                    'price' => max(0, $original - $row['activity_discount'] - $row['coupon_discount'] - $row['member_discount']),
+                    'use_auto' => $row['use_auto'],
+                ];
+            }
+        }
+        unset($result['use_auto']);
+        return response(['data' => $result]);
+    }
+
+    private function quotePeriod(Order $order, int $planAmount, User $user, $flashSale,
+        CouponWalletService $couponService, FlashSaleService $flashSaleService,
+        Request $request, $wallet, int $memberDiscountRate, bool $otherPeriod): array
+    {
         $surplusAmount = (int)$order->surplus_amount;
         $refundAmount = (int)$order->refund_amount;
-
-        $flashSale = $flashSaleService->match($user, (int)$plan->id, $data['period'], (int)$order->total_amount, (int)$order->type);
         if ($flashSale && !$flashSale->allow_coupon) {
-            $selection = $this->selectExclusivePromotion($order, $user, $flashSale, $couponService, $flashSaleService, $request);
+            $selection = $this->selectExclusivePromotion($order, $user, $flashSale, $couponService, $flashSaleService, $request, $wallet, $memberDiscountRate, $otherPeriod);
             $selected = $selection['selected'];
             $balanceAmount = min((int)$user->balance, (int)$selected['final_amount']);
-            return response(['data'=>[
+            return [
                 'original_amount'=>$planAmount,
+                'use_auto'=>$selection['use_auto'],
                 'surplus_amount'=>$surplusAmount,
                 'refund_amount'=>$refundAmount,
                 'activity_discount'=>$selected['activity_discount'],
@@ -75,30 +116,29 @@ class OrderController extends Controller
                 'promotion_exclusive'=>true,
                 'promotion_options'=>$selection['options'],
                 'selected_promotion'=>$selection['selected_public'],
-            ]]);
+            ];
         }
         if ($flashSale) $flashSaleService->applyCampaign($order, $flashSale);
         $activityDiscount = (int)$order->flash_sale_discount_amount;
         $couponBase = (int)$order->total_amount;
-        $available = $couponService->available($user, $plan->id, $data['period'], $couponBase, (int)$order->type);
-        $selected = $request->boolean('disable_auto_coupon')
-            ? null
-            : ($request->input('user_coupon_id')
-                ? $available->firstWhere('id', (int)$request->input('user_coupon_id'))
-                : $available->first());
-        if ($request->input('user_coupon_id') && !$selected) abort(422, __('The selected coupon cannot be used for this order'));
-
+        $available = $couponService->available($user, (int)$order->plan_id, $order->period, $couponBase, (int)$order->type, $wallet);
+        $memberDiscountAllowed = !$flashSale || (bool)$flashSale->allow_member_discount;
+        $couponId = (int)$request->input('user_coupon_id');
+        $selected = $couponId ? $available->firstWhere('id', $couponId) : null;
+        $fallback = $otherPeriod && (($couponId && !$selected) || in_array($request->input('promotion_mode'), ['standard', 'flash_sale'], true));
+        if ($couponId && !$selected && !$fallback) abort(422, __('The selected coupon cannot be used for this order'));
+        if ($fallback || (!$couponId && !$request->boolean('disable_auto_coupon'))) {
+            $selected = $couponService->bestCoupon($available, $couponBase, $memberDiscountAllowed ? $memberDiscountRate : 0);
+        }
         $couponDiscount = $selected ? (int)$selected->calculated_discount : 0;
         $afterCoupon = $couponBase - $couponDiscount;
-        $memberDiscountRate = app(\App\Services\ReferralProgramService::class)->memberDiscountRate($user);
-        $memberDiscountAllowed = !$flashSale || (bool)$flashSale->allow_member_discount;
         $memberDiscount = $memberDiscountAllowed && (!$selected || $selected->template->stackable) && $memberDiscountRate
             ? (int)round($afterCoupon * $memberDiscountRate / 100)
             : 0;
-        $unavailable = $couponService->unavailable($user, $plan->id, $data['period'], $couponBase, (int)$order->type);
+        $unavailable = $couponService->unavailable($user, (int)$order->plan_id, $order->period, $couponBase, (int)$order->type, $wallet);
         $orderAmount = max(0, $afterCoupon - $memberDiscount);
         $balanceAmount = min((int)$user->balance, $orderAmount);
-        return response(['data'=>[
+        return [
             'original_amount'=>$planAmount,
             'surplus_amount'=>$surplusAmount,
             'refund_amount'=>$refundAmount,
@@ -117,9 +157,10 @@ class OrderController extends Controller
             'available_coupons'=>$available,
             'unavailable_coupons'=>$unavailable,
             'promotion_exclusive'=>false,
+            'use_auto'=>$fallback,
             'promotion_options'=>[],
             'selected_promotion'=>null,
-        ]]);
+        ];
     }
 
     public function fetch(Request $request)
@@ -178,6 +219,15 @@ class OrderController extends Controller
         return response([
             'data' => $order
         ]);
+    }
+
+    private static function matchesPreview($expected, array $actual): bool
+    {
+        if (!is_array($expected)) return false;
+        foreach ($actual as $key => $amount) {
+            if (($expected[$key] ?? null) !== $amount) return false;
+        }
+        return true;
     }
 
     public function save(OrderSave $request)
@@ -286,8 +336,28 @@ class OrderController extends Controller
             }
         } else {
             if ($flashSale) $flashSaleService->applyCampaign($order, $flashSale);
-            $userCoupon = $couponService->lockForOrder($order, $user, $request->input('user_coupon_id') ? (int)$request->input('user_coupon_id') : null, $request->boolean('disable_auto_coupon'));
+            $rate = (!$flashSale || $flashSale->allow_member_discount)
+                ? app(\App\Services\ReferralProgramService::class)->memberDiscountRate($user) : 0;
+            $userCoupon = $couponService->lockForOrder($order, $user, $request->input('user_coupon_id') ? (int)$request->input('user_coupon_id') : null, $request->boolean('disable_auto_coupon'), $rate);
             if ((!$flashSale || $flashSale->allow_member_discount) && (!$userCoupon || $userCoupon->template->stackable)) $orderService->setVipDiscount($user);
+        }
+
+        // Optional for older clients. Compare server-calculated cents before
+        // debiting the wallet and roll back any coupon reservation on conflict.
+        if ($request->has('expected_amounts')) {
+            $expected = $request->input('expected_amounts');
+            $actual = [
+                'original_amount' => (int)$plan[$order->period],
+                'final_amount' => (int)$order->total_amount,
+                'balance_amount' => min((int)$user->balance, (int)$order->total_amount),
+                'refund_amount' => (int)$order->refund_amount,
+            ];
+            if (!self::matchesPreview($expected, $actual)) {
+                DB::rollBack();
+                return response()->json(['message' => ContentLocale::isEnglish($request)
+                    ? 'Price changed. Review the updated order before submitting again.'
+                    : '价格已变化，请核对最新金额后重新提交。'], 409);
+            }
         }
 
         $balanceBefore = (int)$user->balance;
@@ -437,12 +507,15 @@ class OrderController extends Controller
         $flashSale,
         CouponWalletService $couponService,
         FlashSaleService $flashSaleService,
-        Request $request
+        Request $request,
+        $wallet = null,
+        ?int $memberDiscountRate = null,
+        bool $otherPeriod = false
     ): array {
         $baseAmount = max(0, (int)$order->total_amount);
-        $memberDiscountRate = app(\App\Services\ReferralProgramService::class)->memberDiscountRate($user);
-        $available = $couponService->available($user, (int)$order->plan_id, (string)$order->period, $baseAmount, (int)$order->type);
-        $unavailable = $couponService->unavailable($user, (int)$order->plan_id, (string)$order->period, $baseAmount, (int)$order->type);
+        $memberDiscountRate = $memberDiscountRate ?? app(\App\Services\ReferralProgramService::class)->memberDiscountRate($user);
+        $available = $couponService->available($user, (int)$order->plan_id, (string)$order->period, $baseAmount, (int)$order->type, $wallet);
+        $unavailable = $couponService->unavailable($user, (int)$order->plan_id, (string)$order->period, $baseAmount, (int)$order->type, $wallet);
         $options = [];
 
         $flashQuote = $flashSaleService->quote($flashSale, $baseAmount);
@@ -495,6 +568,7 @@ class OrderController extends Controller
         })->values();
         $recommended = $ranked->first();
 
+        $fallback = false;
         $mode = (string)$request->input('promotion_mode', 'auto');
         if (!$request->has('promotion_mode') && $request->input('user_coupon_id')) $mode = 'coupon';
         if ($mode === 'coupon') {
@@ -502,6 +576,10 @@ class OrderController extends Controller
             $selected = collect($options)->first(function ($option) use ($couponId) {
                 return $option['type'] === 'coupon' && $option['coupon_id'] === $couponId;
             });
+            if (!$selected && $otherPeriod) {
+                $fallback = true;
+                $selected = $recommended;
+            }
             if (!$selected) abort(422, __('The selected coupon cannot be used for this order'));
         } elseif ($mode === 'flash_sale') {
             $selected = collect($options)->firstWhere('type', 'flash_sale');
@@ -525,6 +603,7 @@ class OrderController extends Controller
         $selectedPublic = $publicOptions->firstWhere('key', $selected['key']);
 
         return [
+            'use_auto'=>$fallback,
             'selected'=>$selected,
             'selected_public'=>$selectedPublic,
             'options'=>$publicOptions,

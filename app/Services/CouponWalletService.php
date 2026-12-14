@@ -49,28 +49,52 @@ class CouponWalletService
         return UserCoupon::with('template')->where('user_id', $userId)->orderBy('id', 'DESC')->get();
     }
 
-    public function available(User $user, int $planId, string $period, int $amount, ?int $orderType = null)
+    public function previewWallet(User $user)
     {
         $this->refreshStatuses($user->id);
-        return UserCoupon::with('template')->where('user_id', $user->id)->where('status', 'available')->get()
+        return UserCoupon::with('template')->where('user_id', $user->id)->where('status', 'available')->get();
+    }
+
+    // Keep the original wallet immutable: calculated_discount is period-specific.
+    public function available(User $user, int $planId, string $period, int $amount, ?int $orderType = null, $wallet = null)
+    {
+        return ($wallet ?? $this->previewWallet($user))
             ->filter(function ($coupon) use ($user, $planId, $period, $amount) { return $this->eligibilityReason($coupon, $user, $planId, $period, $amount)===null; })
-            ->map(function ($coupon) use ($amount) { $coupon->calculated_discount = $this->discount($coupon->template, $amount); return $coupon; })
+            ->map(function ($coupon) use ($amount) { $coupon = clone $coupon; $coupon->calculated_discount = $this->discount($coupon->template, $amount); return $coupon; })
             ->sort(function ($a, $b) { return $a->calculated_discount === $b->calculated_discount ? $a->expires_at <=> $b->expires_at : $b->calculated_discount <=> $a->calculated_discount; })->values();
     }
 
-    public function unavailable(User $user, int $planId, string $period, int $amount, ?int $orderType = null)
+    public function unavailable(User $user, int $planId, string $period, int $amount, ?int $orderType = null, $wallet = null)
     {
-        $this->refreshStatuses($user->id);
-        return UserCoupon::with('template')->where('user_id',$user->id)->where('status','available')->get()
-            ->map(function($coupon)use($user,$planId,$period,$amount){$coupon->unavailable_reason=$this->eligibilityReason($coupon,$user,$planId,$period,$amount);return $coupon;})
+        return ($wallet ?? $this->previewWallet($user))
+            ->map(function($coupon)use($user,$planId,$period,$amount){$coupon = clone $coupon; $coupon->unavailable_reason=$this->eligibilityReason($coupon,$user,$planId,$period,$amount);return $coupon;})
             ->filter(function($coupon){return $coupon->unavailable_reason!==null;})->values();
     }
 
-    public function lockForOrder(Order $order, User $user, ?int $selectedId, bool $disableAuto): ?UserCoupon
+    // A non-stackable coupon can cost more than the membership price alone.
+    // On ties keep the coupon in the wallet.
+    public function bestCoupon($available, int $amount, int $memberRate)
+    {
+        $best = null;
+        $lowest = $amount - (int)round($amount * $memberRate / 100);
+        foreach ($available as $coupon) {
+            $net = max(0, $amount - (int)$coupon->calculated_discount);
+            if ($coupon->template->stackable) {
+                $net -= (int)round($net * $memberRate / 100);
+            }
+            if ($net < $lowest) {
+                $lowest = $net;
+                $best = $coupon;
+            }
+        }
+        return $best;
+    }
+
+    public function lockForOrder(Order $order, User $user, ?int $selectedId, bool $disableAuto, int $memberRate = 0): ?UserCoupon
     {
         if ($disableAuto && !$selectedId) return null;
         $available = $this->available($user, $order->plan_id, $order->period, $order->total_amount, $order->type);
-        $selected = $selectedId ? $available->firstWhere('id', $selectedId) : $available->first();
+        $selected = $selectedId ? $available->firstWhere('id', $selectedId) : $this->bestCoupon($available, (int)$order->total_amount, $memberRate);
         if ($selectedId && !$selected) abort(422, __('The selected coupon cannot be used for this order'));
         if (!$selected) return null;
         $coupon = UserCoupon::where('id', $selected->id)->where('status', 'available')->lockForUpdate()->first();

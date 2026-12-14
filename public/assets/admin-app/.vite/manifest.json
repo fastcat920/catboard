@@ -602,7 +602,7 @@
     ]
   },
   "index.html": {
-    "file": "assets/index-DdN7TdPw.js",
+    "file": "assets/index-DM-4ecSc.js",
     "name": "index",
     "src": "index.html",
     "isEntry": true,
@@ -885,7 +885,7 @@
     ]
   },
   "src/pages/coupon-center/CouponCenterPage.tsx": {
-    "file": "assets/CouponCenterPage-BuABCOL3.js",
+    "file": "assets/CouponCenterPage-8LgUdxSk.js",
     "name": "CouponCenterPage",
     "src": "src/pages/coupon-center/CouponCenterPage.tsx",
     "isDynamicEntry": true,

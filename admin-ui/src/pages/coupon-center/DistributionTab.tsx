@@ -1,7 +1,7 @@
 import { CloseCircleOutlined, EyeOutlined, FileTextOutlined, PlayCircleOutlined, ReloadOutlined } from '@ant-design/icons'
 import { Alert, Button, Card, Col, Descriptions, Form, Input, Modal, Progress, Row, Select, Space, Switch, Table, Tag, Typography, type TableColumnsType } from 'antd'
 import dayjs from 'dayjs'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   cancelDistributionTask,
   createDistributionTask,
@@ -59,6 +59,11 @@ export function DistributionTab() {
   const [submitting, setSubmitting] = useState(false)
   const [estimating, setEstimating] = useState(false)
   const [estimate, setEstimate] = useState<number | null>(null)
+  const estimateRevision = useRef(0)
+  const clearEstimate = () => {
+    estimateRevision.current++
+    setEstimate(null)
+  }
   const [detail, setDetail] = useState<DistributionTask | null>(null)
   const [importOpen, setImportOpen] = useState(false)
 
@@ -82,9 +87,16 @@ export function DistributionTab() {
     subscription_status: values.subscription_status ?? '', never_purchased: Boolean(values.never_purchased),
   })
   const estimateUsers = async () => {
-    const values = await form.validateFields(['template_id'])
+    await form.validateFields(['template_id', 'user_ids', 'emails'])
+    // validateFields(names) only returns the named fields. Use all audience inputs.
+    const filters = filtersFrom(form.getFieldsValue())
+    clearEstimate()
+    const revision = estimateRevision.current
     setEstimating(true)
-    try { setEstimate((await unwrap(estimateCouponAudience(filtersFrom(values as TaskForm)))).count) } finally { setEstimating(false) }
+    try {
+      const { count } = await unwrap(estimateCouponAudience(filters))
+      if (revision === estimateRevision.current) setEstimate(count)
+    } finally { setEstimating(false) }
   }
   const submit = async () => {
     const values = await form.validateFields()
@@ -92,7 +104,7 @@ export function DistributionTab() {
     try {
       await unwrap(createDistributionTask(values.template_id, values.name.trim(), filtersFrom(values)))
       message.success('发放任务已创建')
-      setEstimate(null)
+      clearEstimate()
       form.resetFields(['name', 'user_ids', 'emails', 'plan_ids', 'subscription_status', 'never_purchased'])
       await load()
     } finally { setSubmitting(false) }
@@ -118,11 +130,17 @@ export function DistributionTab() {
     <Row gutter={[16, 16]} align="top">
       <Col xs={24} xl={8}>
         <Card title="创建发放任务" extra={<Button type="link" icon={<FileTextOutlined />} onClick={() => setImportOpen(true)}>CSV 导入</Button>}>
-          <Form form={form} layout="vertical" requiredMark={false} initialValues={{ never_purchased: false, subscription_status: '' }}>
+          <Form form={form} onValuesChange={clearEstimate} layout="vertical" requiredMark={false} initialValues={{ never_purchased: false, subscription_status: '' }}>
             <Form.Item name="template_id" label="优惠券模板" rules={[{ required: true, message: '请选择模板' }]}><Select placeholder="选择要发放的优惠券" options={templates.filter((item) => item.enabled).map((item) => ({ value: item.id, label: item.name }))} /></Form.Item>
             <Form.Item name="name" label="任务名称" rules={[{ required: true, message: '请输入任务名称' }]}><Input maxLength={100} placeholder="例如：十月老用户回馈" /></Form.Item>
-            <Form.Item name="user_ids" label="指定用户 ID"><Input.TextArea rows={2} placeholder="多个 ID 用逗号或换行分隔" /></Form.Item>
-            <Form.Item name="emails" label="指定邮箱"><Input.TextArea rows={2} placeholder="多个邮箱用逗号或换行分隔" /></Form.Item>
+            <Form.Item name="user_ids" label="指定用户 ID" rules={[{ validator: async (_, value?: string) => {
+              const ids = split(value)
+              if (value && (!ids.length || ids.some((id) => !/^\d+$/.test(id) || !Number.isSafeInteger(Number(id)) || Number(id) < 1))) throw new Error('请填写有效的用户 ID')
+            } }]}><Input.TextArea rows={2} placeholder="多个 ID 用逗号或换行分隔" /></Form.Item>
+            <Form.Item name="emails" label="指定邮箱" rules={[{ validator: async (_, value?: string) => {
+              const emails = split(value)
+              if (value && (!emails.length || emails.some((email) => !/^[^\s@]+@[^\s@]+$/.test(email)))) throw new Error('请填写有效的邮箱地址')
+            } }]}><Input.TextArea rows={2} placeholder="多个邮箱用逗号或换行分隔" /></Form.Item>
             <Form.Item name="plan_ids" label="指定订阅"><Select mode="multiple" allowClear maxTagCount="responsive" placeholder="不选择代表不限订阅" options={plans.map((plan) => ({ value: plan.id, label: plan.name }))} /></Form.Item>
             <Form.Item name="subscription_status" label="订阅状态"><Select options={[{ value: '', label: '不限' }, { value: 'active', label: '有效订阅' }, { value: 'expired', label: '无有效订阅' }]} /></Form.Item>
             <Form.Item name="never_purchased" valuePropName="checked"><Switch checkedChildren="仅从未购买" unCheckedChildren="不限购买记录" /></Form.Item>

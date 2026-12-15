@@ -2,3 +2,5 @@
 !v2board
 !default
 !.gitignore
+!fastcat-web/
+/fastcat-web/panel.css

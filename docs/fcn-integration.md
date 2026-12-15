@@ -27,6 +27,6 @@
 
 快猫加密订阅按账号权限组下发 `type: fcn-v3`，规则与 FCN v1/v2 一致。使用用户原有的账号 UUID。应用包含该节点的配置需要支持 FCN v3 的客户端核心。节点从原有 V2node 接口同步配置和用户，并向同一计量接口上报。
 
-使用自建发布源时，可以通过 `FASTCAT_FCN_V3_NATIVE_BOOTSTRAP_URL` 指定支持 FCN v3 和所选证书模式的 CatNode HTTPS 引导脚本。
+节点编辑页默认下载 FC-Node 最新正式版的 `fc-node-install.sh`。使用自建发布源时，可以通过 `FASTCAT_FCN_V3_NATIVE_BOOTSTRAP_URL` 指定支持 FCN v3 和所选证书模式的 FC-Node HTTPS 引导脚本。
 
 自签证书与固定公钥的配置、轮换和验收见 [FCN SPKI 说明](fcn-spki.md)。

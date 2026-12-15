@@ -131,10 +131,10 @@ export function TlsSettings({
               ]}
             />
             {requireTrustedCertificate && certificateMode === 'http' && (
-              <p>域名应解析到节点。CatNode 通过公网 TCP 80 申请和续期证书，节点需能监听此端口。</p>
+              <p>域名应解析到节点。FC-Node 通过公网 TCP 80 申请和续期证书，节点需能监听此端口。</p>
             )}
             {requireTrustedCertificate && certificateMode === 'dns' && (
-              <p>CatNode 通过 DNS 服务商申请和续期证书，可在 TCP 80 已占用的节点使用。</p>
+              <p>FC-Node 通过 DNS 服务商申请和续期证书，可在 TCP 80 已占用的节点使用。</p>
             )}
           </div>
         )}

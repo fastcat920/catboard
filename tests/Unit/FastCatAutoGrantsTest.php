@@ -129,7 +129,7 @@ class FastCatAutoGrantsTest extends TestCase
         $this->assertSame($b['token']."\n", file_get_contents($this->root.'/v2snapshot/h2.tokens'));
     }
 
-    public function testNativeFastCatV2NodeRequiresADeviceGrant()
+    public function testRetiredFastCatV2IsExcludedEvenWithADeviceGrant()
     {
         $root = $this->root . '/v2node:8';
         mkdir($root . '/grants', 0700, true);
@@ -147,9 +147,7 @@ class FastCatAutoGrantsTest extends TestCase
         $this->assertSame([$legacy], FastCatAutoGrants::apply($servers, 72, $this->root, $device));
         $this->assertSame([$legacy], FastCatAutoGrants::apply($servers, 0, ''));
         $result = FastCatAutoGrants::apply($servers, 71, $this->root, $device);
-        $this->assertSame('fastcat-auto', $result[0]['_fastcat_auto_proxy']['type']);
-        $this->assertSame(18447, $result[0]['_fastcat_auto_proxy']['h3-port']);
-        $this->assertSame($legacy, $result[1]);
+        $this->assertSame([$legacy], $result);
     }
 
     public function testDeviceProofBindsTheAuthenticatedSubscriptionAndExpires()

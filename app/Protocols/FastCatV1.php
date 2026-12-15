@@ -14,12 +14,12 @@ class FastCatV1 extends ClashMeta
 
     private const HIDDEN_PROXY_GROUPS = ['故障转移'];
 
-    public function __construct($user, $servers, bool $supportsAuto = false, ?string $device = null, bool $managedV2 = false, bool $transportModes = false, bool $supportsFCN = false, bool $supportsFCNPinning = false)
+    public function __construct($user, $servers, bool $supportsAuto = false, ?string $device = null, bool $supportsFCN = false, bool $supportsFCNPinning = false)
     {
         $this->fcnUuid = $user['uuid'];
         $directory = (string) config('fastcat.auto_grants_dir', '');
         if ($supportsAuto && $user['u'] + $user['d'] < $user['transfer_enable']) {
-            $servers = FastCatAutoGrants::apply($servers, (int) $user['id'], $directory, $device, $managedV2, $transportModes);
+            $servers = FastCatAutoGrants::apply($servers, (int) $user['id'], $directory, $device);
         } else {
             $servers = FastCatAutoGrants::apply($servers, 0, '');
         }

@@ -102,13 +102,13 @@ $panelCases = [
     [['v2board.server_api_url' => 'http://legacy.example', 'app.url' => 'http://localhost'], '"$catnode_panel_url"', true],
     [['v2board.server_api_url' => 'https://old.example?token=value'], '"$catnode_panel_url"', true],
 ];
-foreach (['fcn-v1', 'fcn-v2', 'fcn-v3'] as $protocol) {
+foreach (['shadowsocks', 'vmess', 'vless', 'trojan', 'tuic', 'hysteria2', 'anytls', 'fcn-v1', 'fcn-v2', 'fcn-v3'] as $protocol) {
     $node['protocol'] = $protocol;
     foreach ($panelCases as [$configuration, $panelArgument, $prompt]) {
         $GLOBALS['testConfig'] = $configuration + ['v2board.server_token' => 'example-token'];
         $command = $service->getAllV2node()[0]['install_command'];
-        check(is_string($command) && strpos($command, "'https://github.com/fastcat920/CatNode/releases/download/v0.7.1/bootstrap.sh'") !== false
-            && strpos($command, "--native --api-host {$panelArgument} --node-id 11 --api-key 'example-token'") !== false
+        check(is_string($command) && strpos($command, "'https://github.com/fastcat920/FC-Node/releases/latest/download/fc-node-install.sh'") !== false
+            && strpos($command, "bash fc-node-install.sh --api-host {$panelArgument} --node-id 11 --api-key 'example-token'") !== false
             && (strpos($command, 'read -r catnode_panel_url') !== false) === $prompt,
             $protocol . ' did not produce the native command with the expected address');
     }
@@ -116,6 +116,7 @@ foreach (['fcn-v1', 'fcn-v2', 'fcn-v3'] as $protocol) {
     $deployment = $service->getAllV2node()[0];
     check($deployment['install_command'] === null && strpos($deployment['install_command_error'] ?? '', 'Token') !== false,
         $protocol . ' did not report missing node token');
+    if (strpos($protocol, 'fcn-') !== 0) continue;
     $certificate = $service->getAvailableV2node($user)[0]['tls_settings'];
     check($certificate['server_name'] === 'public.example'
         && !array_intersect_key($certificate, array_flip(['dns_env', 'tls_key', 'cert_file', 'key_file'])),
@@ -126,13 +127,17 @@ $GLOBALS['testConfig'] = [
     'fastcat.fcn_v3_native_bootstrap_url' => 'http://release.example/bootstrap.sh',
 ];
 $command = $service->getAllV2node()[0]['install_command'];
-check(strpos($command, '/v0.7.1/bootstrap.sh') !== false && strpos($command, 'http://release.example') === false,
+check(strpos($command, '/FC-Node/releases/latest/download/fc-node-install.sh') !== false && strpos($command, 'http://release.example') === false,
     'installer did not replace a non-HTTPS override with the built-in release');
 $GLOBALS['testConfig']['fastcat.fcn_v3_native_bootstrap_url'] = 'https://release.example/fcn3/bootstrap.sh';
 $command = $service->getAllV2node()[0]['install_command'];
 check(strpos($command, "'https://release.example/fcn3/bootstrap.sh'") !== false
-    && strpos($command, "--native --api-host 'https://panel.example' --node-id 11 --api-key 'example-token'") !== false,
+    && strpos($command, "bash fc-node-install.sh --api-host 'https://panel.example' --node-id 11 --api-key 'example-token'") !== false,
     'installer did not use the configured v3 release');
+$node['protocol'] = 'fastcat-v2';
+check($service->getAvailableV2node($user) === [], 'retired node appeared in subscription');
+check($service->getAllV2node()[0]['install_command'] === null, 'legacy protocol received an incompatible installer');
+$node['protocol'] = 'fcn-v3';
 echo "FCN group visibility, user API projection and native installers passed\n";
 
 $node = new NodeFixture($node->getArrayCopy() + array_fill_keys([

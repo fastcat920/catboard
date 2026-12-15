@@ -5,7 +5,7 @@ namespace App\Services;
 class FastCatAutoGrants
 {
     /** Resolve existing authorized logical nodes, after plan, visibility and audit filtering. */
-    public static function apply(array $servers, int $userId, string $directory, ?string $device = null, bool $managedV2 = false, bool $transportModes = false): array
+    public static function apply(array $servers, int $userId, string $directory, ?string $device = null): array
     {
         if ($userId <= 0) {
             return array_values(array_filter($servers, static function ($server) {
@@ -16,6 +16,7 @@ class FastCatAutoGrants
         $lookups = [];
         $emitted = [];
         foreach ($servers as $server) {
+            if (($server['protocol'] ?? '') === 'fastcat-v2') continue;
             if (in_array($server['protocol'] ?? '', ['fcn-v1', 'fcn-v2', 'fcn-v3'], true)) {
                 // FCN has its own authenticated identity and must never use legacy grant overrides.
                 $output[] = $server;
@@ -25,28 +26,24 @@ class FastCatAutoGrants
                 $output[] = $server;
                 continue;
             }
-            $nativeV2 = ($server['protocol'] ?? '') === 'fastcat-v2';
             $key = ($server['type'] ?? '') . ':' . ($server['id'] ?? '');
             if (!preg_match('/^[a-z][a-z0-9]*:[1-9][0-9]*$/D', $key)) {
-                if (!$nativeV2) $output[] = $server;
+                $output[] = $server;
                 continue;
             }
             if (!array_key_exists($key, $lookups)) {
-                $lookups[$key] = $nativeV2 && $managedV2 ? FastCatManagedGrants::issue($server, $userId, $transportModes) : null;
-                if ($lookups[$key] === null && $directory !== '' &&
-                    (!$nativeV2 || ($server['tls_settings']['fastcat_transport_mode'] ?? 'auto') === 'auto')) {
+                $lookups[$key] = null;
+                if ($directory !== '') {
                     $root = $directory . '/' . $key;
                     $entry = self::record($root . '/endpoints.json');
                     // An existing HTTP/2 + v1 node stays available during a staged rollout.
                     $useDevice = $device !== null && isset($entry['h3-port']);
-                    $lookups[$key] = $nativeV2 && !$useDevice
-                        ? null
-                        : self::lookup($root, $userId, $useDevice ? $device : null);
+                    $lookups[$key] = self::lookup($root, $userId, $useDevice ? $device : null);
                 }
             }
             $node = $lookups[$key];
             if ($node === null) {
-                if (!$nativeV2) $output[] = $server;
+                $output[] = $server;
                 continue;
             }
             if (!isset($emitted[$key])) {

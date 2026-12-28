@@ -456,8 +456,6 @@ class ServerService
             if (filter_var($override, FILTER_VALIDATE_URL) && parse_url($override, PHP_URL_SCHEME) === 'https'
                 && parse_url($override, PHP_URL_USER) === null && parse_url($override, PHP_URL_FRAGMENT) === null) {
                 $bootstrap = $override;
-            } elseif ($protocol === 'fcn-v4') {
-                return ['install_command' => null, 'install_command_error' => '请先配置支持 FCN v4 的 HTTPS 安装脚本地址 FASTCAT_FCN_V4_NATIVE_BOOTSTRAP_URL。'];
             }
         }
 

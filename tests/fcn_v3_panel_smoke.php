@@ -102,7 +102,7 @@ $panelCases = [
     [['v2board.server_api_url' => 'http://legacy.example', 'app.url' => 'http://localhost'], '"$catnode_panel_url"', true],
     [['v2board.server_api_url' => 'https://old.example?token=value'], '"$catnode_panel_url"', true],
 ];
-foreach (['shadowsocks', 'vmess', 'vless', 'trojan', 'tuic', 'hysteria2', 'anytls', 'fcn-v1', 'fcn-v2', 'fcn-v3'] as $protocol) {
+foreach (['shadowsocks', 'vmess', 'vless', 'trojan', 'tuic', 'hysteria2', 'anytls', 'fcn-v1', 'fcn-v2', 'fcn-v4', 'fcn-v3'] as $protocol) {
     $node['protocol'] = $protocol;
     foreach ($panelCases as [$configuration, $panelArgument, $prompt]) {
         $GLOBALS['testConfig'] = $configuration + ['v2board.server_token' => 'example-token'];
@@ -135,7 +135,13 @@ check(strpos($command, "'https://release.example/fcn3/bootstrap.sh'") !== false
     && strpos($command, "bash fc-node-install.sh --api-host 'https://panel.example' --node-id 11 --api-key 'example-token'") !== false,
     'installer did not use the configured v3 release');
 $node['protocol'] = 'fcn-v4';
-check($service->getAllV2node()[0]['install_command'] === null, 'v4 must not install a v3-only release');
+foreach (['', 'http://release.example/v4/install.sh', 'https://user@release.example/v4/install.sh'] as $invalid) {
+    $GLOBALS['testConfig']['fastcat.fcn_v4_native_bootstrap_url'] = $invalid;
+    $deployment = $service->getAllV2node()[0];
+    check(!isset($deployment['install_command_error'])
+        && strpos($deployment['install_command'], "'https://github.com/fastcat920/FC-Node/releases/latest/download/fc-node-install.sh'") !== false,
+        'v4 should use the official installer independently of the v3 override');
+}
 $GLOBALS['testConfig']['fastcat.fcn_v4_native_bootstrap_url'] = 'https://release.example/v4/install.sh';
 check(strpos($service->getAllV2node()[0]['install_command'], 'https://release.example/v4/install.sh') !== false, 'v4 installer missing');
 $user->group_id = 2;

@@ -6,7 +6,7 @@
 
 在「节点管理 → V2node → 协议」选择 **FCN v4**。请使用支持 v4 的独立 FC-Node 节点，保留原有 v3 节点供旧客户端使用。节点接口返回 `protocol: fcn-v4`。仅在用户有权使用该节点，且快猫加密订阅携带 `fc_fcn4=1` 时下发 `type: fcn-v4`。只携带 `fc_fcn3=1` 不会收到 v4。
 
-使用 v4 一键部署时，将 `FASTCAT_FCN_V4_NATIVE_BOOTSTRAP_URL` 设置为兼容 v4 的 HTTPS 安装脚本地址。未配置时仍可保存并手动部署，面板不会回退到旧安装脚本。
+FCN v4 一键部署默认使用 FC-Node 最新正式版安装脚本，要求节点版本为 v0.8.6 或更高。需要自定义安装源时可设置 `FASTCAT_FCN_V4_NATIVE_BOOTSTRAP_URL` 为兼容 v4 的 HTTPS 脚本地址。
 
 填写连接地址、连接/服务端口和权限组，再到「安全性 → 编辑配置」选择证书模式。放行服务端 UDP 端口。
 

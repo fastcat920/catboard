@@ -26,12 +26,24 @@ class FastCatV1 extends ClashMeta
         parent::__construct($user, $servers);
     }
 
+    // Filter before audit and synthetic subscription info entries copy a node.
+    public static function compatibleServers(array $servers, bool $encrypted, bool $supportsV4): array
+    {
+        return array_values(array_filter($servers, static function (array $server) use ($encrypted, $supportsV4) {
+            $protocol = $server['protocol'] ?? $server['type'] ?? '';
+            if ($protocol === 'fcn-v4') {
+                return $encrypted && $supportsV4;
+            }
+            return $protocol !== 'fcn-v3' || $encrypted;
+        }));
+    }
+
     protected function buildCustomProxy(array $server): ?array
     {
         $protocol = $server['protocol'] ?? $server['type'] ?? '';
-        if ($protocol === 'fcn-v3') {
+        if (in_array($protocol, ['fcn-v3', 'fcn-v4'], true)) {
             return [
-                'type' => 'fcn-v3', 'name' => $server['name'],
+                'type' => $protocol, 'name' => $server['name'],
                 'server' => $server['host'], 'port' => (int) $server['port'],
                 'sni' => !empty($server['tls_settings']['server_name']) ? $server['tls_settings']['server_name'] : $server['host'],
                 'uuid' => $this->fcnUuid, 'udp' => true,

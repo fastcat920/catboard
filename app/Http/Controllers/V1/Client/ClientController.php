@@ -34,12 +34,7 @@ class ClientController extends Controller
             $queryFlag = strtolower((string) $request->query('flag', ''));
             $fastCatFlag = strtolower((string) config('fastcat.subscription.flag', 'fastcat-v1'));
             $encrypted = $queryFlag !== '' && hash_equals($fastCatFlag, $queryFlag);
-            if (!$encrypted) {
-                // Plain formatters cannot serialize FCN v3 or use it as an info/group entry.
-                $servers = array_values(array_filter($servers, static function (array $server) {
-                    return ($server['protocol'] ?? $server['type'] ?? '') !== 'fcn-v3';
-                }));
-            }
+            $servers = FastCatV1::compatibleServers($servers, $encrypted, $request->query('fc_fcn4') === '1');
             $audit = new AuditService();
             $servers = $audit->prepare($request, $servers, 'client.subscribe');
             if ($encrypted) {

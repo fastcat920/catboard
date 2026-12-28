@@ -17,7 +17,7 @@ class FastCatAutoGrants
         $emitted = [];
         foreach ($servers as $server) {
             if (($server['protocol'] ?? '') === 'fastcat-v2') continue;
-            if (in_array($server['protocol'] ?? '', ['fcn-v1', 'fcn-v2', 'fcn-v3'], true)) {
+            if (in_array($server['protocol'] ?? '', ['fcn-v1', 'fcn-v2', 'fcn-v3', 'fcn-v4'], true)) {
                 // FCN has its own authenticated identity and must never use legacy grant overrides.
                 $output[] = $server;
                 continue;

@@ -30,6 +30,7 @@ const V2NODE_PROTOCOL_COLORS: Record<string, string> = {
   'fcn-v1': '#1677ff',
   'fcn-v2': '#13a8a8',
   'fcn-v3': '#5946b2',
+  'fcn-v4': '#096b83',
   shadowsocks: TYPE_COLORS.shadowsocks,
   trojan: TYPE_COLORS.trojan,
   tuic: TYPE_COLORS.tuic,

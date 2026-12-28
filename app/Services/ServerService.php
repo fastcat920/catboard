@@ -221,7 +221,7 @@ class ServerService
                 }
             }
             $export = $v2node[$key]->toArray();
-            if ($v['protocol'] === 'fcn-v3') {
+            if (in_array($v['protocol'], ['fcn-v3', 'fcn-v4'], true)) {
                 // This projection also feeds the user-facing JSON node API.
                 $serverName = trim((string) ($export['tls_settings']['server_name'] ?? ''));
                 // Keep the TLS identity when the entry pool substitutes a dial address.
@@ -441,7 +441,7 @@ class ServerService
     private function fcNodeDeployment(array $node, ?string $panel): array
     {
         $protocol = $node['protocol'] ?? '';
-        if (!in_array($protocol, ['fcn-v1', 'fcn-v2', 'fcn-v3', 'shadowsocks', 'vmess', 'vless', 'trojan', 'tuic', 'hysteria2', 'anytls'], true)) {
+        if (!in_array($protocol, ['fcn-v1', 'fcn-v2', 'fcn-v3', 'fcn-v4', 'shadowsocks', 'vmess', 'vless', 'trojan', 'tuic', 'hysteria2', 'anytls'], true)) {
             return ['install_command' => null, 'install_command_error' => 'FC-Node 不支持此协议，请切换到支持的协议并保存节点。'];
         }
         $apiKey = (string) config('v2board.server_token', '');
@@ -450,11 +450,14 @@ class ServerService
         }
 
         $bootstrap = self::FC_NODE_INSTALL_URL;
-        if ($node['protocol'] === 'fcn-v3') {
-            $override = trim((string) config('fastcat.fcn_v3_native_bootstrap_url', ''));
+        if (in_array($protocol, ['fcn-v3', 'fcn-v4'], true)) {
+            $key = $protocol === 'fcn-v4' ? 'fastcat.fcn_v4_native_bootstrap_url' : 'fastcat.fcn_v3_native_bootstrap_url';
+            $override = trim((string) config($key, ''));
             if (filter_var($override, FILTER_VALIDATE_URL) && parse_url($override, PHP_URL_SCHEME) === 'https'
                 && parse_url($override, PHP_URL_USER) === null && parse_url($override, PHP_URL_FRAGMENT) === null) {
                 $bootstrap = $override;
+            } elseif ($protocol === 'fcn-v4') {
+                return ['install_command' => null, 'install_command_error' => '请先配置支持 FCN v4 的 HTTPS 安装脚本地址 FASTCAT_FCN_V4_NATIVE_BOOTSTRAP_URL。'];
             }
         }
 

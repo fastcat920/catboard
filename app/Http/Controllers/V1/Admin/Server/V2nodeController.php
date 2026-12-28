@@ -22,7 +22,7 @@ class V2nodeController extends Controller
             'listen_ip' => 'nullable',
             'port' => 'required',
             'server_port' => 'required',
-            'protocol' => 'required|in:shadowsocks,vmess,vless,trojan,tuic,hysteria2,anytls,fcn-v1,fcn-v2,fcn-v3',
+            'protocol' => 'required|in:shadowsocks,vmess,vless,trojan,tuic,hysteria2,anytls,fcn-v1,fcn-v2,fcn-v3,fcn-v4',
             'tls' => 'required|in:0,1,2',
             'tls_settings' => 'nullable|array',
             'flow' => 'nullable|in:xtls-rprx-vision',
@@ -47,8 +47,8 @@ class V2nodeController extends Controller
             'sort' => 'nullable'
         ]);
         $legacyFCN = in_array($params['protocol'], ['fcn-v1', 'fcn-v2'], true);
-        $isFCNV3 = $params['protocol'] === 'fcn-v3';
-        if ($legacyFCN || $isFCNV3) {
+        $http3FCN = in_array($params['protocol'], ['fcn-v3', 'fcn-v4'], true);
+        if ($legacyFCN || $http3FCN) {
             $rules = [
                 'tls_settings.fcn_trust_mode' => $legacyFCN ? 'nullable|in:ca,spki' : 'nullable|in:ca',
                 'tls_settings.fcn_rotate_key' => 'nullable|boolean',
@@ -57,16 +57,16 @@ class V2nodeController extends Controller
                 'port' => 'required|integer|min:1|max:65535',
                 'server_port' => 'required|integer|min:1|max:65535',
             ];
-            if ($isFCNV3) {
+            if ($http3FCN) {
                 $rules['listen_ip'] = 'nullable|ip';
             }
             $request->validate($rules);
             $settings = $params['tls_settings'] ?? [];
-            if ($isFCNV3) {
+            if ($http3FCN) {
                 foreach ([$params['host'], $settings['server_name'] ?? ''] as $name) {
                     if ($name !== '' && !filter_var($name, FILTER_VALIDATE_IP)
                         && !filter_var($name, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME)) {
-                        abort(422, 'FCN v3 的连接地址和 SNI 必须是有效的域名或 IP。');
+                        abort(422, 'FCN 的连接地址和 SNI 必须是有效的域名或 IP。');
                     }
                 }
             }
@@ -106,7 +106,7 @@ class V2nodeController extends Controller
             }
             $params['tls_settings'] = $settings;
         }
-        if ($isFCNV3) {
+        if ($http3FCN) {
             $params['listen_ip'] = $params['listen_ip'] ?? '0.0.0.0';
             $params['cipher'] = null;
             $params['obfs'] = null;
@@ -114,7 +114,7 @@ class V2nodeController extends Controller
             $params['up_mbps'] = 0;
             $params['down_mbps'] = 0;
         }
-        if ($legacyFCN || $isFCNV3) {
+        if ($legacyFCN || $http3FCN) {
             $params['tls'] = 1;
             $params['network'] = 'tcp'; // Database field. FCN transports use QUIC over UDP.
             $params['flow'] = null;

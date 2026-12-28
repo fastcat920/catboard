@@ -44,6 +44,7 @@ export const PROTOCOLS = [
   { value: 'fcn-v1', label: 'FCN v1' },
   { value: 'fcn-v2', label: 'FCN v2' },
   { value: 'fcn-v3', label: 'FCN v3' },
+  { value: 'fcn-v4', label: 'FCN v4' },
   { value: 'anytls', label: 'AnyTLS' },
   { value: 'hysteria2', label: 'Hysteria2' },
   { value: 'shadowsocks', label: 'Shadowsocks' },
@@ -53,9 +54,10 @@ export const PROTOCOLS = [
   { value: 'vmess', label: 'VMess' },
 ]
 /** 这些协议必须使用 TLS：切换到它们时安全性自动设为 TLS */
-const TLS_REQUIRED = ['fcn-v1', 'fcn-v2', 'fcn-v3', 'anytls', 'hysteria2', 'trojan', 'tuic']
+const isHttp3FCN = (value: unknown) => value === 'fcn-v3' || value === 'fcn-v4'
+const TLS_REQUIRED = ['fcn-v1', 'fcn-v2', 'fcn-v3', 'fcn-v4', 'anytls', 'hysteria2', 'trojan', 'tuic']
 /** 安全性默认显示为 TLS 的协议 */
-const TLS_DEFAULT = ['fcn-v1', 'fcn-v2', 'fcn-v3', 'hysteria2', 'trojan', 'tuic']
+const TLS_DEFAULT = ['fcn-v1', 'fcn-v2', 'fcn-v3', 'fcn-v4', 'hysteria2', 'trojan', 'tuic']
 
 function fcnCaSettings(previous: Record<string, unknown> | undefined, allowPanelCertificate: boolean) {
   const modes = fcnCertificateOptions(allowPanelCertificate)
@@ -117,10 +119,10 @@ export function V2nodeDrawer({ record, children }: NodeDrawerProps) {
     setServer((s) => stringifySettings(s, 'network_settings'))
   }
   const formChange: Change = (key, value) => {
-    if (key === 'protocol' && (value === 'fcn-v1' || value === 'fcn-v2' || value === 'fcn-v3')) {
+    if (key === 'protocol' && (value === 'fcn-v1' || value === 'fcn-v2' || isHttp3FCN(value))) {
       setServer((s) => {
         const previous = s.tls_settings as Record<string, unknown> | undefined
-        const keepPanelCertificate = value !== 'fcn-v3' && (s.protocol === 'fcn-v1' || s.protocol === 'fcn-v2')
+        const keepPanelCertificate = !isHttp3FCN(value) && (s.protocol === 'fcn-v1' || s.protocol === 'fcn-v2')
         const usePinnedIdentity = keepPanelCertificate && previous?.fcn_trust_mode === 'spki'
         return {
           ...s, protocol: value, tls: 1, network: 'tcp', flow: null, network_settings: null,
@@ -144,7 +146,7 @@ export function V2nodeDrawer({ record, children }: NodeDrawerProps) {
 
   const protocol = server.protocol as string | null | undefined
   const supportsPinnedIdentity = protocol === 'fcn-v1' || protocol === 'fcn-v2'
-  const isFCN = supportsPinnedIdentity || protocol === 'fcn-v3'
+  const isFCN = supportsPinnedIdentity || isHttp3FCN(protocol)
   const tlsSettings = server.tls_settings as Record<string, unknown> | undefined
   const usesPinnedIdentity = supportsPinnedIdentity && tlsSettings?.fcn_trust_mode === 'spki'
   const hasSavedProtocol = Boolean(record?.id) && protocol === record?.protocol
@@ -255,13 +257,15 @@ export function V2nodeDrawer({ record, children }: NodeDrawerProps) {
           {supportsPinnedIdentity && (
             <div className="form-group">QUIC + TLS 1.3 · BBR · {protocol === 'fcn-v1' ? '单连接' : '双连接恢复选路'}。需要放行服务端 UDP 端口，使用账号 UUID 授权。</div>
           )}
-          {protocol === 'fcn-v3' && (
-            <div className="form-group">HTTP/3 + TLS 1.3。放行服务端 UDP 端口，使用系统 CA 信任的证书和账号 UUID 授权。</div>
+          {isHttp3FCN(protocol) && (
+            <div className="form-group">HTTP/3 + TLS 1.3。放行服务端 UDP 端口，使用系统 CA 信任的证书和账号 UUID 授权。
+              {protocol === 'fcn-v4' && <p>请使用支持 FCN v4 的独立节点。仅向支持 v4 的快猫客户端下发。</p>}
+            </div>
           )}
           {protocol == 'shadowsocks' && (
             <NetworkRow server={server} change={formChange} onEdit={() => showChild('编辑协议配置', 'network_settings')} />
           )}
-          {protocol != null && protocol != 'fcn-v1' && protocol != 'fcn-v2' && protocol != 'fcn-v3' && protocol != 'hysteria2' && protocol != 'shadowsocks' && protocol != 'tuic' && (
+          {protocol != null && !isFCN && protocol != 'hysteria2' && protocol != 'shadowsocks' && protocol != 'tuic' && (
             <NetworkRow server={server} change={formChange} onEdit={() => showChild('编辑协议配置', 'network_settings')} />
           )}
           {server.network != null &&

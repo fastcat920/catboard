@@ -602,7 +602,7 @@
     ]
   },
   "index.html": {
-    "file": "assets/index-BpdrNSv7.js",
+    "file": "assets/index-HsmncVtM.js",
     "name": "index",
     "src": "index.html",
     "isEntry": true,
@@ -1206,7 +1206,7 @@
     ]
   },
   "src/pages/server/manage/ServerManagePage.tsx": {
-    "file": "assets/ServerManagePage-BSYZmPRJ.js",
+    "file": "assets/ServerManagePage-CzJbZBcY.js",
     "name": "ServerManagePage",
     "src": "src/pages/server/manage/ServerManagePage.tsx",
     "isDynamicEntry": true,

@@ -69,3 +69,18 @@ $v3['tls_settings']['server_name'] = '';
 check($app->proxy($v3)['sni'] === 'v3.example', 'FCN v3 must fall back to the server hostname for an empty SNI');
 check(\App\Services\FastCatAutoGrants::apply([$v3], 42, '/unused-legacy-grants') === [$v3], 'legacy grant changed FCN v3 identity');
 echo "FCN v3 account subscription without capability filtering and CA-only projection passed\n";
+
+$v4 = array_merge($v3, ['id' => 4, 'name' => 'FCN v4', 'protocol' => 'fcn-v4', 'host' => 'v4.example']);
+$other = ['type' => 'vmess'];
+$all = [$v4, $v3, $other];
+check(FCNProbe::compatibleServers($all, true, false) === [$v3, $other], 'legacy clients received v4');
+check(FCNProbe::compatibleServers($all, true, true) === $all, 'v4 client lost its nodes');
+check(FCNProbe::compatibleServers($all, false, true) === [$other], 'plain client received HTTP/3 FCN nodes');
+check(FCNProbe::compatibleServers([['type' => 'fcn-v4']], true, false) === [], 'legacy fallback leaked v4');
+$app = new FCNProbe($user, [$v4], true);
+check($property->getValue($app) === [$v4], 'auto grant changed v4');
+check($app->proxy($v4) === [
+    'type' => 'fcn-v4', 'name' => 'FCN v4', 'server' => 'v4.example', 'port' => 443,
+    'sni' => 'v4.example', 'uuid' => $user['uuid'], 'udp' => true,
+], 'v4 subscription must contain only public connection fields');
+echo "FCN v4 capability and subscription fields passed\n";

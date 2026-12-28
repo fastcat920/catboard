@@ -65,7 +65,7 @@ class ServerController extends Controller
                 $this->nodeInfo->save();
             }
             $settings = $prepared;
-        } elseif (in_array($protocol, ['fcn-v1', 'fcn-v2', 'fcn-v3'], true)
+        } elseif (in_array($protocol, ['fcn-v1', 'fcn-v2', 'fcn-v3', 'fcn-v4'], true)
             && in_array($settings['cert_mode'] ?? '', ['http', 'dns'], true)) {
             $domain = FCNCertificate::automaticDomain($settings, $this->nodeInfo->host);
             if ($domain !== null) {

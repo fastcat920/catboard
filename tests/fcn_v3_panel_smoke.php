@@ -134,6 +134,15 @@ $command = $service->getAllV2node()[0]['install_command'];
 check(strpos($command, "'https://release.example/fcn3/bootstrap.sh'") !== false
     && strpos($command, "bash fc-node-install.sh --api-host 'https://panel.example' --node-id 11 --api-key 'example-token'") !== false,
     'installer did not use the configured v3 release');
+$node['protocol'] = 'fcn-v4';
+check($service->getAllV2node()[0]['install_command'] === null, 'v4 must not install a v3-only release');
+$GLOBALS['testConfig']['fastcat.fcn_v4_native_bootstrap_url'] = 'https://release.example/v4/install.sh';
+check(strpos($service->getAllV2node()[0]['install_command'], 'https://release.example/v4/install.sh') !== false, 'v4 installer missing');
+$user->group_id = 2;
+check($service->getAvailableV2node($user) === [], 'out-of-group user saw FCN v4');
+$user->group_id = 1;
+$v4 = $service->getAvailableV2node($user)[0];
+check($v4['protocol'] === 'fcn-v4' && $v4['tls_settings'] === ['server_name' => 'public.example'], 'wrong v4 projection');
 $node['protocol'] = 'fastcat-v2';
 check($service->getAvailableV2node($user) === [], 'retired node appeared in subscription');
 check($service->getAllV2node()[0]['install_command'] === null, 'legacy protocol received an incompatible installer');
@@ -148,9 +157,10 @@ $dns = ['cert_mode' => 'dns', 'provider' => 'cloudflare', 'dns_env' => 'DNS_TOKE
 $node['tls_settings'] = $dns;
 ServerV2nodeFixture::$nodes = [$node];
 $request = new RequestFixture();
-foreach (['fcn-v1', 'fcn-v2', 'fcn-v3'] as $protocol) {
+foreach (['fcn-v1', 'fcn-v2', 'fcn-v3', 'fcn-v4'] as $protocol) {
     $node['protocol'] = $protocol;
     $api = new \App\Http\Controllers\V2\Server\ServerController($request);
+    check($api->config($request)->payload['protocol'] === $protocol, 'node protocol mismatch');
     check($api->config($request)->payload['tls_settings'] === $dns + ['server_name' => 'v3.example'],
         $protocol . ' node API lost automatic domain or DNS credentials');
     check($node['tls_settings'] === $dns, 'the node API must not persist the fallback as a fixed SNI');

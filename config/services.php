@@ -14,6 +14,11 @@ return [
     |
     */
 
+    'device_gateway' => [
+        'url' => env('DEVICE_GATEWAY_URL'),
+        'token' => env('DEVICE_GATEWAY_ADMIN_TOKEN'),
+    ],
+
     'mailgun' => [
         'domain' => env('MAILGUN_DOMAIN'),
         'secret' => env('MAILGUN_SECRET'),

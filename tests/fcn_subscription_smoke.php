@@ -73,14 +73,25 @@ echo "FCN v3 account subscription without capability filtering and CA-only proje
 $v4 = array_merge($v3, ['id' => 4, 'name' => 'FCN v4', 'protocol' => 'fcn-v4', 'host' => 'v4.example']);
 $other = ['type' => 'vmess'];
 $all = [$v4, $v3, $other];
-check(FCNProbe::compatibleServers($all, true, false) === [$v3, $other], 'legacy clients received v4');
-check(FCNProbe::compatibleServers($all, true, true) === $all, 'v4 client lost its nodes');
-check(FCNProbe::compatibleServers($all, false, true) === [$other], 'plain client received HTTP/3 FCN nodes');
-check(FCNProbe::compatibleServers([['type' => 'fcn-v4']], true, false) === [], 'legacy fallback leaked v4');
+check(FCNProbe::compatibleServers($all, true) === $all, 'encrypted subscription lost an eligible v4 node');
+check(FCNProbe::compatibleServers($all, false) === [$other], 'plain client received HTTP/3 FCN nodes');
+check(FCNProbe::compatibleServers([['type' => 'fcn-v4']], false) === [], 'plain fallback leaked v4');
+require_once __DIR__ . '/../app/Services/NodeEntryPoolService.php';
+require_once __DIR__ . '/../app/Services/NodeSecurity/UaClassifierService.php';
+$policy = (object) ['client_family' => 'FastCat', 'client_platform' => 'Android', 'min_version' => '3.6.9', 'max_version' => null];
+$classifier = new \App\Services\NodeSecurity\UaClassifierService();
+foreach (['3.6.8' => false, '3.6.9' => true, '3.6.10' => true] as $version => $expected) {
+    $client = $classifier->classify("FastCat/v{$version}/android");
+    $matches = \App\Services\NodeEntryPoolService::clientPolicyMatches($policy, $client);
+    $visible = \App\Services\NodeEntryPoolService::clientVisibilityAllows('allowlist', $matches, 'show');
+    $selected = $visible ? $all : [$v3, $other];
+    check(FCNProbe::compatibleServers($selected, true) === ($expected ? $all : [$v3, $other]),
+        'v4 visibility must follow the entry policy for ' . $version);
+}
 $app = new FCNProbe($user, [$v4], true);
 check($property->getValue($app) === [$v4], 'auto grant changed v4');
 check($app->proxy($v4) === [
     'type' => 'fcn-v4', 'name' => 'FCN v4', 'server' => 'v4.example', 'port' => 443,
     'sni' => 'v4.example', 'uuid' => $user['uuid'], 'udp' => true,
 ], 'v4 subscription must contain only public connection fields');
-echo "FCN v4 capability and subscription fields passed\n";
+echo "FCN v4 entry policy and subscription fields passed\n";

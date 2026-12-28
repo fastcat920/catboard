@@ -34,7 +34,7 @@ class ClientController extends Controller
             $queryFlag = strtolower((string) $request->query('flag', ''));
             $fastCatFlag = strtolower((string) config('fastcat.subscription.flag', 'fastcat-v1'));
             $encrypted = $queryFlag !== '' && hash_equals($fastCatFlag, $queryFlag);
-            $servers = FastCatV1::compatibleServers($servers, $encrypted, $request->query('fc_fcn4') === '1');
+            $servers = FastCatV1::compatibleServers($servers, $encrypted);
             $audit = new AuditService();
             $servers = $audit->prepare($request, $servers, 'client.subscribe');
             if ($encrypted) {

@@ -26,15 +26,13 @@ class FastCatV1 extends ClashMeta
         parent::__construct($user, $servers);
     }
 
-    // Filter before audit and synthetic subscription info entries copy a node.
-    public static function compatibleServers(array $servers, bool $encrypted, bool $supportsV4): array
+    // Account and client policies already ran in ServerService. Only check format here.
+    public static function compatibleServers(array $servers, bool $encrypted): array
     {
-        return array_values(array_filter($servers, static function (array $server) use ($encrypted, $supportsV4) {
+        if ($encrypted) return $servers;
+        return array_values(array_filter($servers, static function (array $server) {
             $protocol = $server['protocol'] ?? $server['type'] ?? '';
-            if ($protocol === 'fcn-v4') {
-                return $encrypted && $supportsV4;
-            }
-            return $protocol !== 'fcn-v3' || $encrypted;
+            return !in_array($protocol, ['fcn-v3', 'fcn-v4'], true);
         }));
     }
 

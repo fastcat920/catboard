@@ -259,7 +259,7 @@ export function V2nodeDrawer({ record, children }: NodeDrawerProps) {
           )}
           {isHttp3FCN(protocol) && (
             <div className="form-group">HTTP/3 + TLS 1.3。放行服务端 UDP 端口，使用系统 CA 信任的证书和账号 UUID 授权。
-              {protocol === 'fcn-v4' && <p>请使用支持 FCN v4 的独立节点。仅向支持 v4 的快猫客户端下发。</p>}
+              {protocol === 'fcn-v4' && <p>请使用支持 FCN v4 的独立节点，并在节点入口设置可见平台和最低客户端版本。</p>}
             </div>
           )}
           {protocol == 'shadowsocks' && (
